@@ -49,8 +49,8 @@ namespace RevitWatchSetup
 
             if (!IsAdmin())
             {
-                MessageBox.Show("需要管理员权限才能安装或卸载 RevitWatch。\n请右键 Setup.exe，选择“以管理员身份运行”。",
-                    "RevitWatch 安装程序", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Administrator privileges are required to install or uninstall RevitWatch.\nRight-click Setup.exe and choose \"Run as administrator\".",
+                    "RevitWatch Setup", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -62,16 +62,16 @@ namespace RevitWatchSetup
 
             if (uninstall)
             {
-                DialogResult r = MessageBox.Show("确定卸载 RevitWatch？\n将移除三版心跳插件、桌面快捷方式与安装目录（抢救备份目录会保留）。",
-                    "卸载 RevitWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                DialogResult r = MessageBox.Show("Uninstall RevitWatch?\nThis removes the three heartbeat add-ins, desktop shortcut, and install folder (rescue backups are kept).",
+                    "Uninstall RevitWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (r != DialogResult.Yes) return;
                 try
                 {
-                    MessageBox.Show(Installer.Uninstall(), "卸载 RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(Installer.Uninstall(), "Uninstall RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show("卸载失败：" + ex.Message, "卸载 RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("Uninstall failed: " + ex.Message, "Uninstall RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
                 return;
             }
@@ -96,7 +96,7 @@ namespace RevitWatchSetup
         {
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
             {
-                if (s == null) throw new InvalidOperationException("缺少内嵌资源：" + resource);
+                if (s == null) throw new InvalidOperationException("Missing embedded resource: " + resource);
                 string dir = Path.GetDirectoryName(target);
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
                 using (FileStream fs = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None))
@@ -132,7 +132,7 @@ namespace RevitWatchSetup
                 IShellLinkW sl = (IShellLinkW)link;
                 sl.SetPath(exePath);
                 sl.SetWorkingDirectory(workDir);
-                sl.SetDescription("RevitWatch - Revit 实时监测与抢救工具");
+                sl.SetDescription("RevitWatch - Revit Real-time Monitor and Rescue");
                 sl.SetIconLocation(exePath, 0);
                 IPersistFile pf = (IPersistFile)link;
                 if (File.Exists(lnkPath)) File.Delete(lnkPath);
@@ -149,7 +149,7 @@ namespace RevitWatchSetup
             dir = Path.GetFullPath(dir.Trim());
             string root = Path.GetPathRoot(dir);
             if (string.Equals(dir, root, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("安装目录不能是磁盘根目录。");
+                throw new InvalidOperationException("Install directory cannot be a drive root.");
 
             Process[] running = Process.GetProcessesByName("RevitWatch");
             foreach (Process p in running)
@@ -157,7 +157,7 @@ namespace RevitWatchSetup
                 try { p.Dispose(); } catch { }
             }
             if (running.Length > 0)
-                throw new InvalidOperationException("RevitWatch.exe 正在运行，请先关闭托盘中的监测程序再安装。");
+                throw new InvalidOperationException("RevitWatch.exe is running. Close it from the tray before installing.");
 
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
 
@@ -191,11 +191,11 @@ namespace RevitWatchSetup
                 try
                 {
                     CreateShortcut(desktopLnk, watchExe, dir);
-                    sb.AppendLine("  [OK] 桌面快捷方式: " + desktopLnk);
+                    sb.AppendLine("  [OK] Desktop shortcut: " + desktopLnk);
                 }
                 catch (Exception ex)
                 {
-                    sb.AppendLine("  [WARN] 桌面快捷方式创建失败: " + ex.Message);
+                    sb.AppendLine("  [WARN] Failed to create desktop shortcut: " + ex.Message);
                 }
             }
 
@@ -205,9 +205,9 @@ namespace RevitWatchSetup
             }
             RegisterUninstall(dir, watchExe);
 
-            sb.Insert(0, "安装完成，位置：" + dir + "\r\n");
-            sb.AppendLine("请重启 Revit 以加载心跳插件；首次加载未签名附加模块时请选择“总是载入”。");
-            sb.AppendLine("看门狗不会自动启动，请从桌面快捷方式手动打开并手动布防。");
+            sb.Insert(0, "Installation complete. Location: " + dir + "\r\n");
+            sb.AppendLine("Restart Revit to load the heartbeat add-in. On the unsigned add-in warning, choose \"Always Load\".");
+            sb.AppendLine("The watchdog is not started automatically; open it from the desktop shortcut and arm rescue manually.");
             return sb.ToString();
         }
 
@@ -217,7 +217,7 @@ namespace RevitWatchSetup
             {
                 if (k == null) return;
                 string setupExe = Assembly.GetExecutingAssembly().Location;
-                k.SetValue("DisplayName", "RevitWatch v2 (Revit 实时监测与抢救工具)");
+                k.SetValue("DisplayName", "RevitWatch v2 (Revit Real-time Monitor and Rescue)");
                 k.SetValue("DisplayVersion", "2.0");
                 k.SetValue("Publisher", "DASU2001");
                 k.SetValue("InstallLocation", dir);
@@ -250,7 +250,7 @@ namespace RevitWatchSetup
                 {
                     File.Delete(target);
                     removed++;
-                    sb.AppendLine("  [OK] 已移除 " + target);
+                    sb.AppendLine("  [OK] Removed " + target);
                 }
             }
 
@@ -258,7 +258,7 @@ namespace RevitWatchSetup
             if (File.Exists(desktopLnk))
             {
                 File.Delete(desktopLnk);
-                sb.AppendLine("  [OK] 已移除桌面快捷方式");
+                sb.AppendLine("  [OK] Removed desktop shortcut");
             }
 
             if (!string.IsNullOrEmpty(dir))
@@ -280,11 +280,11 @@ namespace RevitWatchSetup
                     if (left.Length == 0 || (left.Length == 1 && string.Equals(Path.GetFileName(left[0]), "revit_rescue_backup", StringComparison.OrdinalIgnoreCase)))
                     {
                         Directory.Delete(dir, true);
-                        sb.AppendLine("  [OK] 已删除安装目录 " + dir);
+                        sb.AppendLine("  [OK] Removed install directory " + dir);
                     }
                     else
                     {
-                        sb.AppendLine("  [WARN] 安装目录存在其他文件，已保留：" + dir);
+                        sb.AppendLine("  [WARN] Install directory contains other files and was kept: " + dir);
                     }
                 }
             }
@@ -296,8 +296,8 @@ namespace RevitWatchSetup
             }
             catch { }
 
-            sb.Insert(0, "卸载完成。\r\n");
-            sb.AppendLine("请重启 Revit 以卸载心跳插件；抢救备份目录（如有）已保留。");
+            sb.Insert(0, "Uninstall complete.\r\n");
+            sb.AppendLine("Restart Revit to unload the heartbeat add-in. Rescue backups (if any) are kept.");
             return sb.ToString();
         }
 
@@ -349,30 +349,30 @@ namespace RevitWatchSetup
 
         public MainForm()
         {
-            Text = "RevitWatch v2 安装程序";
+            Text = "RevitWatch v2 Setup";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(560, 330);
-            Font = new Font("Microsoft YaHei UI", 9F);
+            Font = new Font("Segoe UI", 9F);
 
             Label title = new Label();
-            title.Text = "RevitWatch v2 · Revit 实时监测与抢救工具";
-            title.Font = new Font("Microsoft YaHei UI", 12F, FontStyle.Bold);
+            title.Text = "RevitWatch v2 - Revit Real-time Monitor and Rescue";
+            title.Font = new Font("Segoe UI", 12F, FontStyle.Bold);
             title.ForeColor = Color.FromArgb(0x1F, 0x4E, 0x79);
             title.Location = new Point(20, 16);
             title.Size = new Size(520, 28);
             Controls.Add(title);
 
             Label intro = new Label();
-            intro.Text = "安装三版只读心跳插件（Revit 2018 / 2019 / 2020）与看门狗本体。\r\n"
-                       + "不会自动启动看门狗，不会修改任何模型文件。";
+            intro.Text = "Installs the read-only heartbeat add-ins (Revit 2018 / 2019 / 2020) and the watchdog.\r\n"
+                       + "Does not start the watchdog automatically and never modifies model files.";
             intro.Location = new Point(20, 48);
             intro.Size = new Size(520, 38);
             Controls.Add(intro);
 
             GroupBox grp = new GroupBox();
-            grp.Text = "安装位置";
+            grp.Text = "Install Location";
             grp.Location = new Point(20, 96);
             grp.Size = new Size(520, 82);
             Controls.Add(grp);
@@ -386,13 +386,13 @@ namespace RevitWatchSetup
             grp.Controls.Add(_dirBox);
 
             Button browse = new Button();
-            browse.Text = "浏览...";
+            browse.Text = "Browse...";
             browse.Location = new Point(412, 25);
             browse.Size = new Size(94, 25);
             browse.Click += Browse_Click;
             grp.Controls.Add(browse);
 
-            _shortcut.Text = "在所有用户桌面创建 RevitWatch 快捷方式";
+            _shortcut.Text = "Create RevitWatch shortcut on All Users desktop";
             _shortcut.Checked = true;
             _shortcut.Location = new Point(12, 56);
             _shortcut.Size = new Size(490, 20);
@@ -401,16 +401,16 @@ namespace RevitWatchSetup
             _status.Location = new Point(20, 196);
             _status.Size = new Size(520, 56);
             _status.ForeColor = Color.FromArgb(0x33, 0x33, 0x33);
-            _status.Text = "安装后请重启 Revit；首次加载未签名附加模块时请选择“总是载入”。";
+            _status.Text = "Restart Revit after install. On the unsigned add-in warning, choose \"Always Load\".";
             Controls.Add(_status);
 
-            _install.Text = "安装";
+            _install.Text = "Install";
             _install.Location = new Point(310, 276);
             _install.Size = new Size(105, 32);
             _install.Click += Install_Click;
             Controls.Add(_install);
 
-            _uninstall.Text = "卸载";
+            _uninstall.Text = "Uninstall";
             _uninstall.Location = new Point(425, 276);
             _uninstall.Size = new Size(105, 32);
             _uninstall.Enabled = !string.IsNullOrEmpty(existing);
@@ -418,7 +418,7 @@ namespace RevitWatchSetup
             Controls.Add(_uninstall);
 
             Button cancel = new Button();
-            cancel.Text = "退出";
+            cancel.Text = "Exit";
             cancel.Location = new Point(195, 276);
             cancel.Size = new Size(105, 32);
             cancel.Click += delegate { Close(); };
@@ -432,7 +432,7 @@ namespace RevitWatchSetup
         {
             using (FolderBrowserDialog dlg = new FolderBrowserDialog())
             {
-                dlg.Description = "选择 RevitWatch 安装位置";
+                dlg.Description = "Select RevitWatch install location";
                 dlg.SelectedPath = _dirBox.Text;
                 dlg.ShowNewFolderButton = true;
                 if (dlg.ShowDialog(this) == DialogResult.OK) _dirBox.Text = dlg.SelectedPath;
@@ -448,12 +448,12 @@ namespace RevitWatchSetup
                 string msg = Installer.Install(_dirBox.Text, _shortcut.Checked);
                 _status.Text = msg;
                 _uninstall.Enabled = true;
-                MessageBox.Show(this, msg, "安装完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, msg, "Installation Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
-                _status.Text = "安装失败：" + ex.Message;
-                MessageBox.Show(this, "安装失败：" + ex.Message, "RevitWatch 安装程序", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _status.Text = "Installation failed: " + ex.Message;
+                MessageBox.Show(this, "Installation failed: " + ex.Message, "RevitWatch Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {
@@ -465,8 +465,8 @@ namespace RevitWatchSetup
         private void Uninstall_Click(object sender, EventArgs e)
         {
             DialogResult r = MessageBox.Show(this,
-                "确定卸载 RevitWatch？\n将移除三版心跳插件、桌面快捷方式与安装目录（抢救备份目录会保留）。",
-                "卸载 RevitWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                "Uninstall RevitWatch?\nThis removes the three heartbeat add-ins, desktop shortcut, and install folder (rescue backups are kept).",
+                "Uninstall RevitWatch", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (r != DialogResult.Yes) return;
             Cursor = Cursors.WaitCursor;
             try
@@ -474,11 +474,11 @@ namespace RevitWatchSetup
                 string msg = Installer.Uninstall();
                 _status.Text = msg;
                 _uninstall.Enabled = false;
-                MessageBox.Show(this, msg, "卸载完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, msg, "Uninstall Complete", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "卸载失败：" + ex.Message, "RevitWatch 安装程序", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, "Uninstall failed: " + ex.Message, "RevitWatch Setup", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             finally
             {

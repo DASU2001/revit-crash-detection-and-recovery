@@ -1,90 +1,90 @@
-# Revit 实时监测 + 抢救工具 · 使用教程
+# Revit Live Monitor + Rescue Tool - User Guide
 
-> v7 · Win10/Win11 64 位 · 零依赖 · 不走桥 · 全程只读监测，唯一处置是"恢复响应后自动保存"，绝不结束进程
-
----
-
-## 1. 打开就是一个实时仪表盘（唯一窗口）
-
-双击桌面「**检测Revit卡死**」（或 `<工具目录>\检测Revit卡死.cmd`）——**只会打开一个窗口**：Revit 实时监测仪表盘。没有黑控制台（脚本启动即自行隐藏），没有记事本报告，没有任何其它窗口。重复双击不会开出第二个，只会把已有窗口唤到前面。
-
-窗口从上到下：
-
-- **判定灯 + 大字**：绿=健康 · 黄=弹窗阻塞(可点) · 橙=忙计算/疑似死循环 · 红=疑似死锁 · 灰=启动宽限/无进程。每 2 秒刷新。
-- **硬件占用（实时）**：CPU 整机% · 进程内存/私有内存 MB · GDI · User 句柄 · 系统可用内存 · GPU 占用/显存/温度(有 nvidia-smi 时) · journal 停写分钟 · 运行时长。
-- **响应证据（实时）**：主窗口消息泵通过/超时 · 系统挂起标记 · 冻死窗口 n/m · 模态弹窗(可点/冻死) · [反复卡死] 标记。
-- **原因推断（每 30 秒刷新）**：按证据强度排序的嫌疑（插件/注入、显卡×硬件加速、内存、GDI、缺失链接、journal 时间空洞）。
-- **抢救模式按钮** + 状态行。
-
-关掉这个窗口，程序就退出；不点抢救的话它只做被动监视。
+> v7 - Windows 10/11 64-bit - zero dependencies - no bridge - read-only monitoring throughout; the only action is "auto-save after recovery". Never terminates the process.
 
 ---
 
-## 2. 抢救模式（核心功能）
+## 1. One live dashboard on launch (single window)
 
-点「开启抢救模式（恢复即自动保存）」：
+Double-click the desktop shortcut "**Revit Hang Detector**" (or `<tool dir>\<launcher>.cmd`) - **only one window opens**: the Revit live monitor dashboard. No black console (the script hides it on startup), no text report, no other windows. Double-clicking again does not open a second window; it brings the existing window to the front.
 
-1. **先备份**：把磁盘上的模型原文件 + journal 存入 `<工具目录>\revit_rescue_backup\<时间戳>\`（保证可还原）。
-2. **盯守**：每 2 秒检查一次响应，**全程不关闭进程**。
-3. **恢复瞬间自动保存**：一旦 Revit 恢复响应且没有弹窗挡路 → 自动激活窗口发送 **Ctrl+S** 落盘。
-4. **自动退回监视**：保存完成后，抢救模式**自动关闭**，窗口回到日常实时监视状态，状态行显示"保存完成→已退回日常监视"。
-5. **安全闸门**：若恢复时仍有模态弹窗、或模型原文件备份失败 → 不盲发按键，只在窗口内提示你手动处理/保存，抢救保持开启直到成功保存一次。
+Top to bottom:
 
-手动点按钮可随时停止抢救。
+- **Status lamp + large verdict**: Green = Healthy - Yellow = Dialog Blocked (Clickable) - Orange = Busy Computing / Possible Loop - Red = Suspected Deadlock - Gray = Startup Grace / Not Running. Refreshes every 2s.
+- **Hardware Usage (Live)**: machine CPU % - process memory / private memory MB - GDI - User handles - system free RAM - GPU utilization / VRAM / temperature (when nvidia-smi is available) - journal idle minutes - uptime.
+- **Responsiveness Evidence (Live)**: main window message pump Pass/Timeout - OS hang flag - frozen windows n/m - modal dialog (clickable/frozen) - [Repeated hang] marker.
+- **Cause Inference (Refresh every 30s)**: suspects ranked by evidence strength (add-in/injection, GPU x hardware acceleration, memory, GDI, missing links, journal time gaps).
+- **Rescue Mode button** + status line.
 
-> 原理：未保存改动只活在 Revit 内存里，外部程序无法取出；但很多"卡死"其实是长操作，跑完会自己恢复。抢救就是盯住这个恢复瞬间替你按下保存。
+Close this window to exit. Without arming rescue, the tool only monitors passively.
 
 ---
 
-## 3. 六种判定与你的应对
+## 2. Rescue Mode (core feature)
 
-| 判定 | 含义 | 建议 |
+Click "Arm Rescue Mode (Save on Recovery)":
+
+1. **Back up first**: copies the on-disk model file + journal into `<tool dir>\revit_rescue_backup\<timestamp>\` (so it can be restored).
+2. **Watch**: checks responsiveness every 2s, **never terminates the process**.
+3. **Auto-save on recovery**: once Revit responds again with no modal dialog blocking it, activates the window and sends **Ctrl+S** to save to disk.
+4. **Return to monitoring automatically**: after saving, rescue mode **turns itself off** and the window returns to normal live monitoring; the status line shows "saved -> returned to monitoring".
+5. **Safety gates**: if a modal dialog is still blocking on recovery, or the model file backup failed, no keystrokes are sent blindly; the window only prompts for manual action/save, and rescue stays armed until one successful save.
+
+Click the button manually at any time to stop rescue.
+
+> Rationale: unsaved changes live only in Revit memory and cannot be extracted by an external program; many "hangs" are long operations that recover on their own. Rescue watches for that recovery moment and presses Save for you.
+
+---
+
+## 3. Six verdicts and what to do
+
+| Verdict | Meaning | Recommended action |
 |---|---|---|
-| 健康 | 响应正常 | 无需动作（健康时不提示原因推断） |
-| 弹窗阻塞(可点) | 被对话框挡住，弹窗能点 | 切到 Revit 点掉弹窗，立即 Ctrl+S |
-| 忙计算/疑似死循环 | 高负载长操作，多半会自行恢复 | 开抢救模式，恢复即自动保存 |
-| 疑似死锁 | 全窗口(含弹窗)冻死 | 开抢救模式长期盯守恢复瞬间 |
-| 反复卡死 | 上次也异常(24h 内同进程) | 开抢救 + 看原因推断排查 |
-| 启动宽限期 | 刚开 Revit 不足 2 分钟 | 稍后自动转为正常判定 |
+| Healthy | Responding normally | No action (cause inference is suppressed while healthy) |
+| Dialog Blocked (Clickable) | A dialog is blocking, but clickable | Switch to Revit, dismiss the dialog, then press Ctrl+S |
+| Busy Computing / Possible Loop | Heavy long operation; likely to recover on its own | Arm rescue mode to auto-save on recovery |
+| Suspected Deadlock | All windows (including dialogs) frozen | Arm rescue mode and watch for the recovery moment |
+| Repeated hang | Also abnormal last time (same process within 24h) | Arm rescue and review cause inference |
+| Startup Grace | Revit started less than 2 minutes ago | Wait; normal verdicts resume automatically |
 
 ---
 
-## 4. 命令行 / 自动化
+## 4. Command line / automation
 
 ```powershell
-# 控制台一次性报告（不开窗口）
-powershell -NoProfile -ExecutionPolicy Bypass -File <工具目录>\check_revit_hang.ps1 -NoMenu
-# JSON 输出（程序调用）
+# One-shot console report (no window)
+powershell -NoProfile -ExecutionPolicy Bypass -File <tool dir>\check_revit_hang.ps1 -NoMenu
+# JSON output (for programmatic use)
 powershell ... -File check_revit_hang.ps1 -NoMenu -Json
-# 无头抢救
+# Headless rescue
 powershell ... -File check_revit_hang.ps1 -Action Rescue -RescueMinutes 60
-# 可调
--Samples 5 -IntervalSeconds 6 -BusyCpuCores 0.4 -StartupGraceSeconds 180 -ModelPath "D:\x\项目.rvt"
+# Tunable parameters
+-Samples 5 -IntervalSeconds 6 -BusyCpuCores 0.4 -StartupGraceSeconds 180 -ModelPath "D:\x\Project.rvt"
 ```
 
-**退出码**：`0` 健康/未运行 · `2` 弹窗阻塞 · `3` 忙计算 · `4` 疑似死锁 · `5` 启动/未知 · `6` 间歇/反复。
+**Exit codes**: `0` healthy/not running - `2` dialog blocked - `3` busy computing - `4` suspected deadlock - `5` starting/unknown - `6` intermittent/repeated.
 
 ---
 
-## 5. 换电脑部署
+## 5. Deploying to another PC
 
-把 `check_revit_hang.ps1` + `检测Revit卡死.cmd` 两文件放同一目录即可（PS5.1 自带，免安装、免管理员）。桌面快捷方式指向 `.cmd`，换机后重新建快捷方式或直接双击 `.cmd`。备份目录自动跟随脚本位置。
+Place `check_revit_hang.ps1` and `<launcher>.cmd` in the same folder (PowerShell 5.1 is built in; no install, no administrator rights). Point the desktop shortcut to the `.cmd`, or recreate the shortcut / double-click the `.cmd` on the new PC. The backup folder automatically follows the script location.
 
 ---
 
-## 6. 工具之外的一次性建议
+## 6. One-off recommendations beyond the tool
 
-1. **Revit 选项 → 保存 → 备份数 = 10**：每次保存留 10 个历史版本，最重要的免费保险。
-2. 输入法：崩溃 dump 取证显示搜狗注入是头号嫌疑，切微软拼音观察 24 小时。
-3. Twinmotion 改用导出 .udatasmith 文件，不用 Direct Link 实时同步。
-4. 显卡驱动装 Studio/认证版；反复卡则关硬件加速对照。
+1. **Revit Options -> Save -> Number of backups saved = 10**: keeps 10 historical versions per save; the most valuable free safety net.
+2. Input method: crash dump analysis showed Sogou IME injection as the top suspect; switch to Microsoft Pinyin and observe for 24 hours.
+3. For Twinmotion, export `.udatasmith` files instead of using Direct Link live sync.
+4. Install Studio/certified GPU drivers; if hangs persist, disable hardware acceleration for comparison.
 
 ---
 
 ## 7. FAQ
 
-**Q：双击后闪一下黑窗？** 正常，脚本启动即隐藏控制台，只留仪表盘。
-**Q：再双击会不会开第二个窗口？** 不会，单实例会激活已有窗口。
-**Q：抢救会不会动我原文件？** 只发 Ctrl+S（等于你自己按保存）；发送前已备份磁盘原文件，可还原。
-**Q：为什么没有隔离插件/关硬件加速/封存内存按钮了？** 按只读监测红线全部移除，只保留"监测 + 恢复即保存"。
-**Q：抢救跑着 Revit 自己崩了？** 状态行提示进程已退出，journal 已备份；重启 Revit 留意自动恢复提示。
+**Q: A black console flashes on double-click?** Normal - the script hides the console on startup and leaves only the dashboard.
+**Q: Will double-clicking again open a second window?** No; single-instance logic activates the existing window.
+**Q: Does rescue modify my original file?** Only Ctrl+S (the same as pressing Save yourself); the on-disk original is backed up beforehand and can be restored.
+**Q: Why are the isolate-add-ins / disable-hardware-acceleration / memory-freeze buttons gone?** Removed under the read-only monitoring constraint; only "monitor + save on recovery" remains.
+**Q: What if Revit crashes while rescue is running?** The status line reports that the process exited and the journal has been backed up; restart Revit and watch for the auto-recovery prompt.

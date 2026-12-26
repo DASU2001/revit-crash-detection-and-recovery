@@ -1,21 +1,21 @@
 ﻿<#
 .SYNOPSIS
-  Revit 实时监测仪表盘 v7（单窗口、实时刷新、无 txt/无控制台；抢救模式=恢复即保存后自动退回监视）。
+  Revit real-time monitor dashboard v7 (single window, live refresh, no txt/no console; rescue mode = save on recovery then return to monitoring).
 .DESCRIPTION
-  打开即进入实时仪表盘（唯一窗口）：
-    - 每 2 秒刷新：是否卡死(判定灯)、CPU/内存/GDI/User句柄/系统可用内存/GPU占用温度、
-      消息泵与弹窗可点性、journal 停写时长、反复卡死标记
-    - 每 30 秒刷新：journal 取证 + Windows 事件 + 原因推断（显示在窗口内）
-    - 【抢救模式】按钮：开启后先备份模型原文件+journal；盯守中一旦 Revit 恢复响应且无弹窗
-      → 立即自动 Ctrl+S 保存 → 自动退出抢救模式回到日常监视（窗口内显示结果）
-      有弹窗挡路/原文件备份失败 → 不盲发按键，窗口内提示人工处理
-    - 全程绝不结束进程；除本窗口外不产生任何其它窗口（控制台由 .vbs 隐藏启动）
-  命令行模式保留：-NoMenu 控制台报告 / -Json / -Action Rescue 无头抢救。
+  Opens directly into the live dashboard (single window):
+    -   - Every 2s: hang verdict (status lamp), CPU/memory/GDI/User handles/system free RAM/GPU utilization and temperature,
+          message pump and dialog clickability, journal idle time, repeated-hang marker
+    -   - Every 30s: journal evidence + Windows events + cause inference (shown in the window)
+    -   - [Rescue Mode] button: backs up the model file and journal first; once Revit responds again with no modal dialog
+          -> immediately sends Ctrl+S -> automatically exits rescue mode back to monitoring (result shown in the window)
+          If a dialog blocks input or the model backup failed -> no blind keystrokes; prompts for manual action in the window
+    -   - Never terminates the process; creates no other windows besides this dashboard (console is hidden by the .vbs launcher)
+  Command-line modes retained: -NoMenu console report / -Json / -Action Rescue headless rescue.
 .OUTPUTS
-  退出码(命令行模式): 0健康/未运行 2弹窗阻塞 3忙计算 4疑似死锁 5启动/未知 6间歇/反复
-  抢救备份: <脚本目录>\revit_rescue_backup\<时间戳>\
+  Exit codes (CLI mode): 0 healthy/not running  2 dialog blocked  3 busy computing  4 suspected deadlock  5 starting/unknown  6 intermittent/repeated
+  Rescue backup: <script dir>\revit_rescue_backup\<timestamp>\
 .EXAMPLE
-  wscript <工具目录>\检测Revit卡死.vbs          # 双击桌面快捷方式=无控制台仪表盘
+  wscript <tool dir>\<launcher>.vbs             # double-click desktop shortcut = console-free dashboard
   powershell ... -File check_revit_hang.ps1 -NoMenu
 #>
 param(
@@ -37,7 +37,7 @@ $ErrorActionPreference = 'Stop'
 $script:bootLog = Join-Path $env:TEMP 'revit_dash_boot.log'
 function LogBoot([string]$m){ try { ((Get-Date).ToString('HH:mm:ss')) + '  ' + $m | Out-File -LiteralPath $script:bootLog -Append -Encoding UTF8 } catch {} }
 LogBoot "==== START pid=$PID PN=$ProcessName NoMenu=$($NoMenu.IsPresent) Json=$($Json.IsPresent) Action=$Action ===="
-# 第一时间隐藏控制台窗口（可见启动时生效；隐藏启动无控制台则为空操作）
+# Hide the console window immediately (effective for visible launch; no-op when launched hidden without a console)
 try {
   if (-not ('CHx' -as [type])) { Add-Type -TypeDefinition 'using System;using System.Runtime.InteropServices;public static class CHx{[DllImport("kernel32.dll")]public static extern IntPtr GetConsoleWindow();[DllImport("user32.dll")]public static extern bool ShowWindow(IntPtr h,int n);}' -ErrorAction SilentlyContinue }
   $c0=[CHx]::GetConsoleWindow(); if ($c0 -ne [IntPtr]::Zero) { [void][CHx]::ShowWindow($c0,0); [void][CHx]::ShowWindow($c0,6) }
@@ -168,10 +168,10 @@ function Get-JournalEvidence {
     for ($i = 0; $i -lt $lines.Count; $i++) { if (($lines[$i] -match 'ID_FILE_SAVE|Jrn\.Data "Save"|FileSave|SaveAs|SynchronizeWithCentral') -and ($lines[$i] -notmatch 'Replacing command id')) { $saveIdx = $i } }
     $start = $saveIdx + 1; $cmdsAfter = 0
     if ($start -lt $lines.Count) { $cmdsAfter = @($lines[$start..($lines.Count-1)] | Where-Object { $_ -match 'Jrn\.Command' }).Count }
-    $risk = '低'; $riskNote = "最后保存后命令数 $cmdsAfter"
-    if ($saveIdx -lt 0) { $riskNote = "无保存记录，打开后命令数 $cmdsAfter"; if ($cmdsAfter -gt 0) { $risk = '中' } }
-    if ($cmdsAfter -gt 20) { $risk = '高' } elseif ($cmdsAfter -gt 0 -and $risk -eq '低') { $risk = '中' }
-    $linkHints = @($lines | Where-Object { $_ -match 'unresolved|could not be found|failed to load|missing link|未解析|找不到|无法加载' } | Select-Object -Last 2)
+    $risk = 'Low'; $riskNote = "Commands since last save: $cmdsAfter"
+    if ($saveIdx -lt 0) { $riskNote = "No save record; commands since open: $cmdsAfter"; if ($cmdsAfter -gt 0) { $risk = 'Medium' } }
+    if ($cmdsAfter -gt 20) { $risk = 'High' } elseif ($cmdsAfter -gt 0 -and $risk -eq 'Low') { $risk = 'Medium' }
+    $linkHints = @($lines | Where-Object { $_ -match 'unresolved|could not be found|failed to load|missing link' } | Select-Object -Last 2)
     return @{
       Path=$j.Path; Errors=@($err | ForEach-Object { Shorten $_ 160 })
       LastLine=(Shorten $lines[-1] 120)
@@ -183,30 +183,30 @@ function Get-JournalEvidence {
 }
 function Classify-FaultModule([string]$name, [string]$modulePath, [string]$appPath) {
   $n = $name.ToLower()
-  if ($n -match 'nvwgf2umx|nvoglv64|nvd3dumx|atidxx64|amdxx64|igd10iumd64|igd11iumd64|igdkmd64|d3d10warp') { return '显卡驱动模块' }
-  if ($n -match '^(ntdll|kernelbase|kernel32|user32|win32u|gdi32full|combase|ole32|msvcrt)\.dll$') { return '系统核心(表面位置)' }
-  if ($n -match 'ucrtbase|msvcp140|vcruntime140|msvcr\d') { return 'VC++运行库' }
-  if ($n -match '^(clr|mscorwks|coreclr)\.dll$') { return '.NET运行时' }
-  if ($modulePath -and $modulePath -match '\\Windows\\') { return '系统组件' }
+  if ($n -match 'nvwgf2umx|nvoglv64|nvd3dumx|atidxx64|amdxx64|igd10iumd64|igd11iumd64|igdkmd64|d3d10warp') { return 'GPU Driver Module' }
+  if ($n -match '^(ntdll|kernelbase|kernel32|user32|win32u|gdi32full|combase|ole32|msvcrt)\.dll$') { return 'OS Core (surface location)' }
+  if ($n -match 'ucrtbase|msvcp140|vcruntime140|msvcr\d') { return 'VC++ Runtime' }
+  if ($n -match '^(clr|mscorwks|coreclr)\.dll$') { return '.NET Runtime' }
+  if ($modulePath -and $modulePath -match '\\Windows\\') { return 'OS Component' }
   if ($modulePath -and $appPath) {
     $appDir = Split-Path $appPath -Parent
-    if ($modulePath.StartsWith($appDir, [StringComparison]::OrdinalIgnoreCase)) { return 'Revit自身模块' }
+    if ($modulePath.StartsWith($appDir, [StringComparison]::OrdinalIgnoreCase)) { return 'Revit Module' }
   }
-  if ($modulePath) { return '第三方模块(插件/注入嫌疑)' }
-  return '未知模块'
+  if ($modulePath) { return 'Third-party Module (add-in/injection suspect)' }
+  return 'Unknown Module'
 }
 function Interpret-ExCode([string]$code) {
   $c = $code.ToLower()
   if ($c -notmatch '^0x') { $c = '0x' + $c }
   $c = $c -replace '^0x0+', '0x'
   switch ($c) {
-    '0xc0000005' { return '访问违规(插件/注入触碰非法内存)' }
-    '0xc0000374' { return '堆损坏(多为插件/注入)' }
-    '0xe0434352' { return '.NET未处理异常' }
-    '0xc0000409' { return 'fail-fast自终止' }
-    '0xc00000fd' { return '栈溢出/死循环' }
-    '0xc0000142' { return 'DLL初始化失败' }
-    default { return "异常 $code" }
+    '0xc0000005' { return 'Access violation (add-in/injection touched invalid memory)' }
+    '0xc0000374' { return 'Heap corruption (often add-in/injection)' }
+    '0xe0434352' { return '.NET unhandled exception' }
+    '0xc0000409' { return 'fail-fast termination' }
+    '0xc00000fd' { return 'Stack overflow / infinite loop' }
+    '0xc0000142' { return 'DLL initialization failed' }
+    default { return "Exception $code" }
   }
 }
 function Get-RevitEvents {
@@ -272,31 +272,31 @@ function Get-HAState {
 function Build-Causes($m0, $events, $envFacts, $ha, $verYear, $ramNeedGB) {
   $causes = New-Object System.Collections.ArrayList
   $addinEv = @()
-  if ($m0.JournalErrors.Count) { $addinEv += "journal错误: $($m0.JournalErrors[-1])" }
+  if ($m0.JournalErrors.Count) { $addinEv += "Journal error: $($m0.JournalErrors[-1])" }
   foreach ($c in $events.Crashes) {
-    if ($c.ModuleClass -match '第三方') { $addinEv += "崩溃模块第三方: $($c.Module)" }
-    if ($c.ExCode -match 'c0000374') { $addinEv += '堆损坏c0000374(插件/注入)' }
+    if ($c.ModuleClass -match 'Third-party') { $addinEv += "Crash module third-party: $($c.Module)" }
+    if ($c.ExCode -match 'c0000374') { $addinEv += 'Heap corruption c0000374 (add-in/injection)' }
   }
-  if ($addinEv.Count) { [void]$causes.Add(@{ Cause='第三方插件/注入异常'; Evidence=$addinEv }) }
+  if ($addinEv.Count) { [void]$causes.Add(@{ Cause='Third-party add-in / injection fault'; Evidence=$addinEv }) }
   $gfxEv = @()
-  foreach ($c in $events.Crashes) { if ($c.ModuleClass -eq '显卡驱动模块') { $gfxEv += "崩溃模块显卡驱动: $($c.Module)" } }
+  foreach ($c in $events.Crashes) { if ($c.ModuleClass -eq 'GPU Driver Module') { $gfxEv += "Crash module GPU driver: $($c.Module)" } }
   $newGpu = $false
   if ($envFacts.Gpu -match 'RTX\s*(20|30|40|50)|GTX\s*16|RX\s*(5|6|7|9)\d{3}|Arc\s*[AB]') { $newGpu = $true }
   $haOn = (-not $ha) -or (-not $ha.Exists) -or ($ha.Value -ne '0')
-  if ($newGpu -and $verYear -and [int]$verYear -le 2021 -and $haOn) { $gfxEv += "新显卡 x 老Revit$verYear x 硬件加速开启" }
-  if ($m0.JournalLastLine -match 'GraphicsMgr|ViewManip|D3D') { $gfxEv += 'journal停在图形管线' }
-  if ($gfxEv.Count) { [void]$causes.Add(@{ Cause='显卡/硬件加速兼容'; Evidence=$gfxEv }) }
+  if ($newGpu -and $verYear -and [int]$verYear -le 2021 -and $haOn) { $gfxEv += "New GPU x old Revit $verYear x hardware acceleration on" }
+  if ($m0.JournalLastLine -match 'GraphicsMgr|ViewManip|D3D') { $gfxEv += 'Journal stopped in graphics pipeline' }
+  if ($gfxEv.Count) { [void]$causes.Add(@{ Cause='GPU / hardware acceleration compatibility'; Evidence=$gfxEv }) }
   $memEv = @()
-  if ($events.Radar) { $memEv += "RADAR资源耗尽预警 $($events.Radar) 条" }
-  if ($ramNeedGB -and $envFacts.TotalRamGB -and $ramNeedGB -gt $envFacts.TotalRamGB) { $memEv += "需求${ramNeedGB}GB>物理$($envFacts.TotalRamGB)GB" }
-  if ($memEv.Count) { [void]$causes.Add(@{ Cause='内存压力'; Evidence=$memEv }) }
-  if ($m0.GDI -and $m0.GDI -gt 8000) { [void]$causes.Add(@{ Cause='GDI接近上限'; Evidence=@("GDI=$($m0.GDI)") }) }
-  if ($m0.LinkHints.Count) { [void]$causes.Add(@{ Cause='缺失链接/未解析参照'; Evidence=$m0.LinkHints }) }
-  if ($causes.Count -eq 0) { [void]$causes.Add(@{ Cause='暂无明确指向'; Evidence=@('无强证据') }) }
+  if ($events.Radar) { $memEv += "RADAR resource exhaustion warning: $($events.Radar) events" }
+  if ($ramNeedGB -and $envFacts.TotalRamGB -and $ramNeedGB -gt $envFacts.TotalRamGB) { $memEv += "Required ${ramNeedGB}GB > physical $($envFacts.TotalRamGB)GB" }
+  if ($memEv.Count) { [void]$causes.Add(@{ Cause='Memory pressure'; Evidence=$memEv }) }
+  if ($m0.GDI -and $m0.GDI -gt 8000) { [void]$causes.Add(@{ Cause='GDI approaching limit'; Evidence=@("GDI=$($m0.GDI)") }) }
+  if ($m0.LinkHints.Count) { [void]$causes.Add(@{ Cause='Missing links / unresolved references'; Evidence=$m0.LinkHints }) }
+  if ($causes.Count -eq 0) { [void]$causes.Add(@{ Cause='No clear indicator'; Evidence=@('No strong evidence') }) }
   return $causes
 }
 
-# ---------- 单次快速采样（仪表盘每 tick 用） ----------
+# ---------- Single fast sample (used by dashboard each tick) ----------
 function Get-FastSample {
   $p = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Select-Object -First 1
   if (-not $p) { return $null }
@@ -329,21 +329,21 @@ function Get-FastSample {
   return $s
 }
 function Get-Verdict($s, $cpuRate, $prevVerdict) {
-  if (-not $s) { return @{ V='NONE'; Z='未运行'; C=[System.Drawing.Color]::Gray; A='未找到 Revit 进程。' } }
+  if (-not $s) { return @{ V='NONE'; Z='Not Running'; C=[System.Drawing.Color]::Gray; A='No Revit process found.' } }
   $ok = ($s.Responding -eq $true) -or ($s.Pump -eq $true)
   if ($ok) {
-    if ($s.Modal -and -not $s.DlgPump) { return @{ V='HUNG'; Z='疑似死锁(弹窗冻死)'; C=[System.Drawing.Color]::Firebrick; A='弹窗与主窗口均无响应。可开启抢救模式。' } }
-    if ($s.Modal -and $s.DlgPump) { return @{ V='DIALOG'; Z='弹窗阻塞(可点)'; C=[System.Drawing.Color]::Goldenrod; A='切到 Revit 点掉弹窗后立即 Ctrl+S。' } }
-    return @{ V='HEALTHY'; Z='健康'; C=[System.Drawing.Color]::SeaGreen; A='响应正常。' }
+    if ($s.Modal -and -not $s.DlgPump) { return @{ V='HUNG'; Z='Suspected Deadlock (Frozen Dialog)'; C=[System.Drawing.Color]::Firebrick; A='Dialog and main window are unresponsive. Rescue mode can be armed.' } }
+    if ($s.Modal -and $s.DlgPump) { return @{ V='DIALOG'; Z='Dialog Blocked (Clickable)'; C=[System.Drawing.Color]::Goldenrod; A='Switch to Revit, dismiss the dialog, then press Ctrl+S.' } }
+    return @{ V='HEALTHY'; Z='Healthy'; C=[System.Drawing.Color]::SeaGreen; A='Responding normally.' }
   }
-  if ($s.Uptime -ne $null -and $s.Uptime -lt $StartupGraceSeconds) { return @{ V='STARTING'; Z='启动宽限期'; C=[System.Drawing.Color]::Gray; A='启动不足宽限期，暂不判定。' } }
-  if ($s.Modal -and $s.DlgPump) { return @{ V='DIALOG'; Z='弹窗阻塞(可点)'; C=[System.Drawing.Color]::Goldenrod; A='点掉弹窗后立即 Ctrl+S。' } }
-  if ($s.Modal) { return @{ V='HUNG'; Z='疑似死锁(弹窗冻死)'; C=[System.Drawing.Color]::Firebrick; A='全窗口冻死。可开启抢救模式盯守恢复。' } }
-  if (($cpuRate -ne $null -and $cpuRate -ge $BusyCpuCores)) { return @{ V='BUSY'; Z='忙计算/疑似死循环'; C=[System.Drawing.Color]::DarkOrange; A='高负载长操作，多半会自行恢复。建议开启抢救模式。' } }
-  return @{ V='HUNG'; Z='疑似死锁'; C=[System.Drawing.Color]::Firebrick; A='无响应且低活动。可开启抢救模式盯守恢复。' }
+  if ($s.Uptime -ne $null -and $s.Uptime -lt $StartupGraceSeconds) { return @{ V='STARTING'; Z='Startup Grace'; C=[System.Drawing.Color]::Gray; A='Within startup grace period; no verdict yet.' } }
+  if ($s.Modal -and $s.DlgPump) { return @{ V='DIALOG'; Z='Dialog Blocked (Clickable)'; C=[System.Drawing.Color]::Goldenrod; A='Dismiss the dialog, then press Ctrl+S.' } }
+  if ($s.Modal) { return @{ V='HUNG'; Z='Suspected Deadlock (Frozen Dialog)'; C=[System.Drawing.Color]::Firebrick; A='All windows frozen. Arm rescue mode to watch for recovery.' } }
+  if (($cpuRate -ne $null -and $cpuRate -ge $BusyCpuCores)) { return @{ V='BUSY'; Z='Busy Computing / Possible Loop'; C=[System.Drawing.Color]::DarkOrange; A='Heavy long operation; likely to recover on its own. Consider arming rescue mode.' } }
+  return @{ V='HUNG'; Z='Suspected Deadlock'; C=[System.Drawing.Color]::Firebrick; A='Unresponsive with low activity. Arm rescue mode to watch for recovery.' }
 }
 
-# ---------- 抢救备份 ----------
+# ---------- Rescue backup ----------
 function New-RescueBackup {
   $bk = Join-Path (Join-Path $scriptDir 'revit_rescue_backup') ((Get-Date -Format 'yyyyMMdd_HHmmss'))
   New-Item -ItemType Directory -Path $bk -Force | Out-Null
@@ -364,30 +364,30 @@ function New-RescueBackup {
   return @{ Dir=$bk; ModelOk=$ok; ModelPath=$mp }
 }
 
-# ---------- 无头抢救（命令行 -Action Rescue） ----------
+# ---------- Headless rescue (CLI -Action Rescue) ----------
 function Invoke-RescueHeadless([int]$minutes) {
   $p = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $p) { return '进程不存在。' }
+  if (-not $p) { return 'Process not found.' }
   $bk = New-RescueBackup
   $deadline = (Get-Date).AddMinutes($minutes); $checks = 0
   while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 10; $checks++
     $p = Get-Process -Name $ProcessName -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $p) { return "进程已退出。journal 备份: $($bk.Dir)" }
+    if (-not $p) { return "Process exited. Journal backup: $($bk.Dir)" }
     $s = Get-FastSample
     $ok = ($s.Responding -eq $true) -or ($s.Pump -eq $true)
     if ($ok) {
-      if ($s.Modal) { return "已恢复但有弹窗，请处理后手动 Ctrl+S。备份: $($bk.Dir)" }
-      if (-not $bk.ModelOk) { return "已恢复但原文件未备份，请手动 Ctrl+S。备份: $($bk.Dir)" }
+      if ($s.Modal) { return "Recovered but a dialog is blocking; dismiss it and press Ctrl+S manually. Backup: $($bk.Dir)" }
+      if (-not $bk.ModelOk) { return "Recovered but model file was not backed up; press Ctrl+S manually. Backup: $($bk.Dir)" }
       $ws = New-Object -ComObject WScript.Shell
       [void]$ws.AppActivate($p.Id); Start-Sleep -Milliseconds 600; $ws.SendKeys('^s')
-      return "已恢复并自动 Ctrl+S 保存。备份: $($bk.Dir)"
+      return "Recovered and saved automatically with Ctrl+S. Backup: $($bk.Dir)"
     }
   }
-  return "$minutes 分钟未恢复。进程未动。备份: $($bk.Dir)"
+  return "No recovery within $minutes minutes. Process untouched. Backup: $($bk.Dir)"
 }
 
-# ---------- 控制台报告模式（-NoMenu / -Json） ----------
+# ---------- Console report mode (-NoMenu / -Json) ----------
 function Invoke-ConsoleReport {
   $sw = [System.Diagnostics.Stopwatch]::StartNew()
   $smpList = @()
@@ -418,10 +418,10 @@ function Invoke-ConsoleReport {
     $out = [pscustomobject]@{ ProcessName=$ProcessName; Verdict=$v.V; VerdictZh=$v.Z; Advice=$v.A; CpuRateCores=$cpuRate; Sample=$s; Causes=$causes } | ConvertTo-Json -Depth 6
     Write-Output $out
   } else {
-    $L = @("================ Revit 监测报告 v7 ================", ("判定: {0}  CPU {1} 核" -f $v.Z, $cpuRate))
-    if ($s) { $L += ("证据: 响应={0} 泵={1} 弹窗可点={2} 冻死窗口 {3}/{4} 内存 {5}MB GDI {6} 运行 {7}s" -f $s.Responding,$s.Pump,$s.DlgPump,$s.HungWin,$s.VisWin,$s.WS,$s.GDI,[math]::Round($s.Uptime)) }
-    $L += ("建议: " + $v.A)
-    foreach ($c in $causes) { $L += ("原因: {0} | {1}" -f $c.Cause, ($c.Evidence -join '; ')) }
+    $L = @("================ Revit Monitor Report v7 ================", ("Verdict: {0}  CPU {1} cores" -f $v.Z, $cpuRate))
+    if ($s) { $L += ("Evidence: Responding={0} Pump={1} DialogClickable={2} HungWindows={3}/{4} Memory={5}MB GDI={6} Uptime={7}s" -f $s.Responding,$s.Pump,$s.DlgPump,$s.HungWin,$s.VisWin,$s.WS,$s.GDI,[math]::Round($s.Uptime)) }
+    $L += ("Advice: " + $v.A)
+    foreach ($c in $causes) { $L += ("Cause: {0} | {1}" -f $c.Cause, ($c.Evidence -join '; ')) }
     $L += "=================================================="
     $out = $L -join "`r`n"
     Write-Host $out
@@ -436,18 +436,18 @@ function Invoke-ConsoleReport {
   return $code
 }
 
-# ---------- 实时仪表盘（唯一窗口） ----------
+# ---------- Live dashboard (single window) ----------
 function Show-Dashboard {
   LogBoot "dash enter"
-  # 隐藏并彻底脱离宿主控制台，使窗口从系统层面消失（而非隐藏到后台）
+  # Hide and detach the host console so no console window exists at OS level
   try { $chq=[HangNative]::GetConsoleWindow(); if ($chq -ne [IntPtr]::Zero) { [void][HangNative]::ShowWindow($chq,0) }; [void][HangNative]::FreeConsole() } catch {}
   LogBoot "console hide+free done"
   $form = New-Object System.Windows.Forms.Form
-  $form.Text = 'Revit 实时监测'
+  $form.Text = 'Revit Live Monitor'
   $form.Size = New-Object System.Drawing.Size(780, 600)
   $form.StartPosition = 'CenterScreen'
   $form.FormBorderStyle = 'FixedDialog'; $form.MaximizeBox = $false
-  $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 9)
+  $form.Font = New-Object System.Drawing.Font('Segoe UI', 9)
 
   $lamp = New-Object System.Windows.Forms.Panel
   $lamp.Location = New-Object System.Drawing.Point(14, 14); $lamp.Size = New-Object System.Drawing.Size(22, 22)
@@ -455,8 +455,8 @@ function Show-Dashboard {
   $form.Controls.Add($lamp)
   $lblVerdict = New-Object System.Windows.Forms.Label
   $lblVerdict.Location = New-Object System.Drawing.Point(44, 10); $lblVerdict.Size = New-Object System.Drawing.Size(420, 30)
-  $lblVerdict.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 13, [System.Drawing.FontStyle]::Bold)
-  $lblVerdict.Text = '初始化…'
+  $lblVerdict.Font = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
+  $lblVerdict.Text = 'Initializing...'
   $form.Controls.Add($lblVerdict)
   $lblTime = New-Object System.Windows.Forms.Label
   $lblTime.Location = New-Object System.Drawing.Point(480, 16); $lblTime.Size = New-Object System.Drawing.Size(270, 20)
@@ -468,20 +468,20 @@ function Show-Dashboard {
   $form.Controls.Add($lblTitle)
 
   $gbHw = New-Object System.Windows.Forms.GroupBox
-  $gbHw.Text = '硬件占用（实时）'; $gbHw.Location = New-Object System.Drawing.Point(14, 72); $gbHw.Size = New-Object System.Drawing.Size(740, 96)
+  $gbHw.Text = 'Hardware Usage (Live)'; $gbHw.Location = New-Object System.Drawing.Point(14, 72); $gbHw.Size = New-Object System.Drawing.Size(740, 96)
   $form.Controls.Add($gbHw)
   $lblHw1 = New-Object System.Windows.Forms.Label; $lblHw1.Location = New-Object System.Drawing.Point(12, 22); $lblHw1.Size = New-Object System.Drawing.Size(716, 20); $gbHw.Controls.Add($lblHw1)
   $lblHw2 = New-Object System.Windows.Forms.Label; $lblHw2.Location = New-Object System.Drawing.Point(12, 44); $lblHw2.Size = New-Object System.Drawing.Size(716, 20); $gbHw.Controls.Add($lblHw2)
   $lblHw3 = New-Object System.Windows.Forms.Label; $lblHw3.Location = New-Object System.Drawing.Point(12, 66); $lblHw3.Size = New-Object System.Drawing.Size(716, 20); $gbHw.Controls.Add($lblHw3)
 
   $gbEv = New-Object System.Windows.Forms.GroupBox
-  $gbEv.Text = '响应证据（实时）'; $gbEv.Location = New-Object System.Drawing.Point(14, 174); $gbEv.Size = New-Object System.Drawing.Size(740, 76)
+  $gbEv.Text = 'Responsiveness Evidence (Live)'; $gbEv.Location = New-Object System.Drawing.Point(14, 174); $gbEv.Size = New-Object System.Drawing.Size(740, 76)
   $form.Controls.Add($gbEv)
   $lblEv1 = New-Object System.Windows.Forms.Label; $lblEv1.Location = New-Object System.Drawing.Point(12, 22); $lblEv1.Size = New-Object System.Drawing.Size(716, 20); $gbEv.Controls.Add($lblEv1)
   $lblEv2 = New-Object System.Windows.Forms.Label; $lblEv2.Location = New-Object System.Drawing.Point(12, 44); $lblEv2.Size = New-Object System.Drawing.Size(716, 20); $gbEv.Controls.Add($lblEv2)
 
   $gbCause = New-Object System.Windows.Forms.GroupBox
-  $gbCause.Text = '原因推断（每30秒刷新）'; $gbCause.Location = New-Object System.Drawing.Point(14, 256); $gbCause.Size = New-Object System.Drawing.Size(740, 110)
+  $gbCause.Text = 'Cause Inference (Refresh every 30s)'; $gbCause.Location = New-Object System.Drawing.Point(14, 256); $gbCause.Size = New-Object System.Drawing.Size(740, 110)
   $form.Controls.Add($gbCause)
   $lblCause = New-Object System.Windows.Forms.Label; $lblCause.Location = New-Object System.Drawing.Point(12, 20); $lblCause.Size = New-Object System.Drawing.Size(716, 82); $gbCause.Controls.Add($lblCause)
 
@@ -490,20 +490,20 @@ function Show-Dashboard {
   $form.Controls.Add($lblAdvice)
 
   $btnRescue = New-Object System.Windows.Forms.Button
-  $btnRescue.Text = '开启抢救模式（恢复即自动保存）'
+  $btnRescue.Text = 'Arm Rescue Mode (Save on Recovery)'
   $btnRescue.Location = New-Object System.Drawing.Point(14, 412); $btnRescue.Size = New-Object System.Drawing.Size(360, 40)
-  $btnRescue.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 10, [System.Drawing.FontStyle]::Bold)
+  $btnRescue.Font = New-Object System.Drawing.Font('Segoe UI', 10, [System.Drawing.FontStyle]::Bold)
   $form.Controls.Add($btnRescue)
   $btnExit = New-Object System.Windows.Forms.Button
-  $btnExit.Text = '退出'; $btnExit.Location = New-Object System.Drawing.Point(390, 412); $btnExit.Size = New-Object System.Drawing.Size(120, 40)
+  $btnExit.Text = 'Exit'; $btnExit.Location = New-Object System.Drawing.Point(390, 412); $btnExit.Size = New-Object System.Drawing.Size(120, 40)
   $form.Controls.Add($btnExit)
   $lblStatus = New-Object System.Windows.Forms.Label
   $lblStatus.Location = New-Object System.Drawing.Point(14, 460); $lblStatus.Size = New-Object System.Drawing.Size(740, 60)
-  $lblStatus.Text = '日常监视中。抢救模式开启后：恢复响应→自动Ctrl+S→自动退回监视。'
+  $lblStatus.Text = 'Monitoring normally. When rescue is armed: recovery -> automatic Ctrl+S -> return to monitoring.'
   $form.Controls.Add($lblStatus)
 
   $ST = @{ RescueOn=$false; Bk=$null; CpuHist=(New-Object System.Collections.ArrayList); LastCpu=$null; LastT=$null
-          Tick=0; Busy=$false; Gpu=$null; GpuT=[datetime]::MinValue; FreeRam=$null; CausesTxt='（等待首次刷新）'
+          Tick=0; Busy=$false; Gpu=$null; GpuT=[datetime]::MinValue; FreeRam=$null; CausesTxt='(waiting for first refresh)'
           PrevVerdict=$null; JournalMTime=$null }
   $statePath = Join-Path $env:TEMP 'revit_hang_state.json'
   if (Test-Path $statePath) { try { $o = Get-Content $statePath -Raw -Encoding UTF8 | ConvertFrom-Json; $ST.PrevObj = $o } catch {} }
@@ -534,58 +534,58 @@ function Show-Dashboard {
       $v = Get-Verdict $s $rateAvg $prevV
       $lamp.BackColor = $v.C
       $lblVerdict.Text = $v.Z
-      $lblTime.Text = $now.ToString('HH:mm:ss') + '  每2秒刷新'
+      $lblTime.Text = $now.ToString('HH:mm:ss') + '  Refresh every 2s'
       if ($s) {
         $lblTitle.Text = "PID $($s.Pid)  " + (Shorten $s.Title 90)
         $cpuPct = $null; if ($rateAvg -ne $null) { $cpuPct = [math]::Round($rateAvg/[Environment]::ProcessorCount*100,1) }
-        $lblHw1.Text = ("CPU(整机): {0}%   进程内存: {1} MB (私有 {2} MB)   GDI: {3}   User句柄: {4}" -f $(if($cpuPct -ne $null){$cpuPct}else{'--'}), $s.WS, $s.Priv, $s.GDI, $s.User)
+        $lblHw1.Text = ("CPU(machine): {0}%   Process Memory: {1} MB (Private {2} MB)   GDI: {3}   User Handles: {4}" -f $(if($cpuPct -ne $null){$cpuPct}else{'--'}), $s.WS, $s.Priv, $s.GDI, $s.User)
         if (($now - $ST.GpuT).TotalSeconds -gt 5) { $ST.Gpu = Get-GpuUsage; $ST.GpuT = $now; $ST.FreeRam = Get-FreeRamGB }
-        $gpuTxt = 'GPU: 无nvidia-smi'
-        if ($ST.Gpu) { $gpuTxt = ("GPU: 占用{0}%  显存{1}/{2}MB  温度{3}C" -f $ST.Gpu.Util, $ST.Gpu.MemUsed, $ST.Gpu.MemTotal, $ST.Gpu.Temp) }
-        $lblHw2.Text = ("系统可用内存: {0} GB   {1}" -f $ST.FreeRam, $gpuTxt)
+        $gpuTxt = 'GPU: nvidia-smi unavailable'
+        if ($ST.Gpu) { $gpuTxt = ("GPU: Util {0}%  VRAM {1}/{2}MB  Temp {3}C" -f $ST.Gpu.Util, $ST.Gpu.MemUsed, $ST.Gpu.MemTotal, $ST.Gpu.Temp) }
+        $lblHw2.Text = ("System Free RAM: {0} GB   {1}" -f $ST.FreeRam, $gpuTxt)
         $jj = Get-NewestJournal
         $jage = $null; if ($jj) { $jage = [math]::Round(($now - $jj.MTime).TotalMinutes,1) }
-        $lblHw3.Text = ("journal 停写: {0} 分钟   运行时长: {1} 分钟   采样CPU速率: {2} 核" -f $jage, $(if($s.Uptime -ne $null){[math]::Round($s.Uptime/60,1)}else{'--'}), $(if($rateAvg -ne $null){[math]::Round($rateAvg,2)}else{'--'}))
-        $lblEv1.Text = ("主窗口消息泵: {0}   系统挂起标记: {1}   冻死窗口: {2}/{3}" -f $(if($s.Pump -eq $true){'通过'}elseif($s.Pump -eq $false){'超时'}else{'无窗口'}), $(if($s.Responding -eq $false){'是'}else{'否'}), $s.HungWin, $s.VisWin)
-        $dlgTxt = '无'
-        if ($s.DlgTitles.Count) { $dlgTxt = (Shorten ($s.DlgTitles -join '|') 60) + $(if($s.DlgPump){' [可点]'}else{' [冻死]'}) }
+        $lblHw3.Text = ("Journal idle: {0} min   Uptime: {1} min   Sampled CPU rate: {2} cores" -f $jage, $(if($s.Uptime -ne $null){[math]::Round($s.Uptime/60,1)}else{'--'}), $(if($rateAvg -ne $null){[math]::Round($rateAvg,2)}else{'--'}))
+        $lblEv1.Text = ("Main window pump: {0}   Hang flag: {1}   Hung windows: {2}/{3}" -f $(if($s.Pump -eq $true){'Pass'}elseif($s.Pump -eq $false){'Timeout'}else{'No window'}), $(if($s.Responding -eq $false){'Yes'}else{'No'}), $s.HungWin, $s.VisWin)
+        $dlgTxt = 'None'
+        if ($s.DlgTitles.Count) { $dlgTxt = (Shorten ($s.DlgTitles -join '|') 60) + $(if($s.DlgPump){' [clickable]'}else{' [frozen]'}) }
         $recTxt = ''
-        if ($prevV -and @('HUNG','BUSY','UNSTABLE','DIALOG') -contains $prevV -and @('HUNG','BUSY','UNSTABLE','DIALOG') -contains $v.V) { $recTxt = '  [反复卡死]' }
-        $lblEv2.Text = ("模态弹窗: {0}{1}" -f $dlgTxt, $recTxt)
+        if ($prevV -and @('HUNG','BUSY','UNSTABLE','DIALOG') -contains $prevV -and @('HUNG','BUSY','UNSTABLE','DIALOG') -contains $v.V) { $recTxt = '  [Repeated hang]' }
+        $lblEv2.Text = ("Modal dialogs: {0}{1}" -f $dlgTxt, $recTxt)
       } else {
-        $lblTitle.Text = '未找到 Revit 进程'
-        $lblHw1.Text = 'CPU: --   内存: --   GDI: --'; $lblHw2.Text = ''; $lblHw3.Text = ''
+        $lblTitle.Text = 'No Revit process found'
+        $lblHw1.Text = 'CPU: --   Memory: --   GDI: --'; $lblHw2.Text = ''; $lblHw3.Text = ''
         $lblEv1.Text = ''; $lblEv2.Text = ''
       }
       $lblAdvice.Text = $v.A
       $lblCause.Text = $ST.CausesTxt
 
-      # 抢救模式状态机
+      # Rescue mode state machine
       if ($ST.RescueOn) {
         if (-not $s) {
           $ST.RescueOn = $false
-          $btnRescue.Text = '开启抢救模式（恢复即自动保存）'
-          $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] 进程已退出，抢救结束。journal 备份: $($ST.Bk.Dir)"
+          $btnRescue.Text = 'Arm Rescue Mode (Save on Recovery)'
+          $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] Process exited; rescue stopped. Journal backup: $($ST.Bk.Dir)"
         } elseif (($s.Responding -eq $true) -or ($s.Pump -eq $true)) {
           if ($s.Modal) {
-            $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] 已恢复但有弹窗挡路：请点掉弹窗，随后自动保存（抢救保持）。"
+            $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] Recovered but a dialog is blocking: dismiss it to allow auto-save (rescue remains armed)."
           } elseif (-not $ST.Bk.ModelOk) {
-            $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] 已恢复但原文件未备份：请手动 Ctrl+S（抢救保持）。备份: $($ST.Bk.Dir)"
+            $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] Recovered but model file was not backed up: press Ctrl+S manually (rescue remains armed). Backup: $($ST.Bk.Dir)"
           } else {
             $ws = New-Object -ComObject WScript.Shell
             [void]$ws.AppActivate($s.Pid)
             Start-Sleep -Milliseconds 600
             $ws.SendKeys('^s')
             $ST.RescueOn = $false
-            $btnRescue.Text = '开启抢救模式（恢复即自动保存）'
-            $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] 已恢复响应并自动 Ctrl+S 保存完成 → 抢救模式自动退出，回到日常监视。原文件+journal 备份: $($ST.Bk.Dir)"
+            $btnRescue.Text = 'Arm Rescue Mode (Save on Recovery)'
+            $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] Recovered and saved with Ctrl+S -> rescue mode exited, back to monitoring. Model + journal backup: $($ST.Bk.Dir)"
           }
         } else {
-          $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] 抢救模式盯守中… Revit 仍无响应，恢复瞬间将自动保存。"
+          $lblStatus.Text = "[$($now.ToString('HH:mm:ss'))] Rescue watching... Revit still unresponsive; auto-save triggers on recovery."
         }
       }
 
-      # 慢刷新：每15 tick(30s) 或判定变化时
+      # Slow refresh: every 15 ticks (30s) or on verdict change
       $ST.Tick++
       if (($ST.Tick % 15) -eq 1 -or ($s -and $v.V -ne $ST.LastV)) {
         $ST.LastV = $v.V
@@ -600,18 +600,18 @@ function Show-Dashboard {
           $causes = Build-Causes $m0 $events @{ Gpu=$gpuName; TotalRamGB=$totRam } (Get-HAState) $null $ramNeed
           $ct = @()
           foreach ($c in ($causes | Select-Object -First 3)) { $ct += ("{0}: {1}" -f $c.Cause, (Shorten ($c.Evidence -join '; ') 110)) }
-          if ($jev -and $jev.Gaps.Count) { $ct += ("journal空洞: {0}s @ {1}" -f $jev.Gaps[0].GapSec, $jev.Gaps[0].At) }
+          if ($jev -and $jev.Gaps.Count) { $ct += ("Journal gap: {0}s @ {1}" -f $jev.Gaps[0].GapSec, $jev.Gaps[0].At) }
           $ST.CausesTxt = ($ct -join "`r`n")
         } elseif ($v.V -eq 'HEALTHY') {
-          $ST.CausesTxt = '健康，无需推断。'
+          $ST.CausesTxt = 'Healthy; no inference needed.'
         } else {
-          $ST.CausesTxt = '（无进程）'
+          $ST.CausesTxt = '(no process)'
         }
         $lblCause.Text = $ST.CausesTxt
       }
     } catch {
       LogBoot "TICK EXC: $($_.Exception.Message)"
-      $lblStatus.Text = "刷新异常: $($_.Exception.Message)"
+      $lblStatus.Text = "Refresh error: $($_.Exception.Message)"
     } finally { $ST.Busy = $false }
   })
 
@@ -619,13 +619,13 @@ function Show-Dashboard {
     if (-not $ST.RescueOn) {
       $ST.Bk = New-RescueBackup
       $ST.RescueOn = $true
-      $btnRescue.Text = '停止抢救模式'
-      $mo = if ($ST.Bk.ModelOk) { "模型已备份: $($ST.Bk.ModelPath)" } else { '警告: 模型原文件未能备份(路径未知/不可读)，恢复时只提示不自动保存' }
-      $lblStatus.Text = "抢救模式开启。$mo  journal 备份: $($ST.Bk.Dir)"
+      $btnRescue.Text = 'Stop Rescue Mode'
+      $mo = if ($ST.Bk.ModelOk) { "Model backed up: $($ST.Bk.ModelPath)" } else { 'Warning: model file could not be backed up (unknown/unreadable path); recovery will prompt instead of auto-saving' }
+      $lblStatus.Text = "Rescue mode armed. $mo  Journal backup: $($ST.Bk.Dir)"
     } else {
       $ST.RescueOn = $false
-      $btnRescue.Text = '开启抢救模式（恢复即自动保存）'
-      $lblStatus.Text = '抢救模式已手动停止，回到日常监视。'
+      $btnRescue.Text = 'Arm Rescue Mode (Save on Recovery)'
+      $lblStatus.Text = 'Rescue mode manually stopped; back to monitoring.'
     }
   })
   $btnExit.Add_Click({ $timer.Stop(); $form.Close() })
@@ -639,12 +639,12 @@ function Show-Dashboard {
       [IO.File]::WriteAllText($statePath, ($fileState | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding $true))
     } catch {}
   })
-  # 隐藏宿主控制台窗口，确保除本仪表盘外无任何窗口
+  # Hide host console window so only the dashboard remains visible
   try { $ch=[HangNative]::GetConsoleWindow(); if ($ch -ne [IntPtr]::Zero) { [void][HangNative]::ShowWindow($ch,0) } } catch {}
   LogBoot "controls built, starting timer + show"
   $timer.Start()
   [void]$form.Show()
-  # 强制显示并置前（规避宿主以隐藏方式启动时窗口被抑制）
+  # Force show and bring to front (workaround for hidden-launch window suppression)
   try {
     [void][HangNative]::ShowWindow($form.Handle, 5)          # SW_SHOW
     if ([HangNative]::IsIconic($form.Handle)) { [void][HangNative]::ShowWindow($form.Handle, 9) } # SW_RESTORE
@@ -655,7 +655,7 @@ function Show-Dashboard {
   LogBoot "Run returned = window closed"
 }
 
-# ---------- 入口 ----------
+# ---------- Entry point ----------
 if ($Action -eq 'Rescue') {
   Write-Host (Invoke-RescueHeadless $RescueMinutes)
   exit 0
@@ -664,7 +664,7 @@ if ($Action -eq 'Rescue') {
   exit $code
 } else {
   LogBoot "GUI branch enter"
-  # 每次启动先关掉遗留的同脚本 powershell 进程（精确匹配本脚本，绝不碰其它），保证单实例无残留
+  # Stop leftover powershell instances of this exact script on startup (never touches other processes) to keep a single instance
   try {
     $others = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
                 Where-Object { $_.ProcessId -ne $PID -and $_.CommandLine -match '-File\s+.*check_revit_hang\.ps1' })
@@ -675,7 +675,7 @@ if ($Action -eq 'Rescue') {
     Show-Dashboard
   } catch {
     LogBoot "Show-Dashboard EXC: $($_.Exception.Message)"
-    try { [System.Windows.Forms.MessageBox]::Show("仪表盘启动失败：$($_.Exception.Message)", 'Revit 实时监测', 'OK', 'Error') | Out-Null } catch {}
+    try { [System.Windows.Forms.MessageBox]::Show("Dashboard failed to start: $($_.Exception.Message)", 'Revit Live Monitor', 'OK', 'Error') | Out-Null } catch {}
   }
   LogBoot "GUI exit normally"; exit 0
 }

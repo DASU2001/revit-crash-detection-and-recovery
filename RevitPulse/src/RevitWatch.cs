@@ -178,20 +178,20 @@ namespace RevitWatch
         private const int BALLOON_COOLDOWN_SEC = 60;
         private const int RESCUE_MAX_MIN = 30;
         private const int RING_MAX = 60;
-        private const string WINDOW_TITLE = "RevitWatch - Revit 只读监测与抢救";
-        private static string StateCn(string s)
+        private const string WINDOW_TITLE = "RevitWatch - Read-only Monitor and Rescue";
+        private static string StateText(string s)
         {
             switch (s)
             {
-                case "HEALTHY": return "健康";
-                case "DEGRADED": return "响应变慢";
-                case "STARTING": return "启动宽限";
-                case "SAVING": return "正在保存/同步";
-                case "BUSY_COMPUTING": return "忙计算";
-                case "SUSPECT_HANG": return "疑似卡死";
-                case "CONFIRMED_HANG": return "确认卡死";
-                case "SUSPECT_HANG_FALLBACK": return "疑似卡死(降级)";
-                case "OBSERVING": return "观察中";
+                case "HEALTHY": return "Healthy";
+                case "DEGRADED": return "Degraded";
+                case "STARTING": return "Starting";
+                case "SAVING": return "Saving / Syncing";
+                case "BUSY_COMPUTING": return "Busy Computing";
+                case "SUSPECT_HANG": return "Suspect Hang";
+                case "CONFIRMED_HANG": return "Confirmed Hang";
+                case "SUSPECT_HANG_FALLBACK": return "Suspect Hang (Fallback)";
+                case "OBSERVING": return "Observing";
                 default: return s;
             }
         }
@@ -266,11 +266,11 @@ namespace RevitWatch
             _form.StartPosition = FormStartPosition.CenterScreen;
             _form.FormBorderStyle = FormBorderStyle.FixedDialog;
             _form.MaximizeBox = false;
-            _form.Font = new Font("Microsoft YaHei UI", 9);
+            _form.Font = new Font("Segoe UI", 9);
 
             _lblState = new Label(); _lblState.Location = new Point(16, 14); _lblState.Size = new Size(720, 34);
-            _lblState.Font = new Font("Microsoft YaHei UI", 14, FontStyle.Bold);
-            _lblState.Text = "正在初始化...";
+            _lblState.Font = new Font("Segoe UI", 14, FontStyle.Bold);
+            _lblState.Text = "Initializing...";
             _form.Controls.Add(_lblState);
 
             _lblEvidence = new Label(); _lblEvidence.Location = new Point(16, 56); _lblEvidence.Size = new Size(730, 100);
@@ -279,19 +279,19 @@ namespace RevitWatch
             _lblAdvice = new Label(); _lblAdvice.Location = new Point(16, 164); _lblAdvice.Size = new Size(730, 40);
             _form.Controls.Add(_lblAdvice);
 
-            _btnRescue = new Button(); _btnRescue.Text = "启用抢救（确认恢复后自动保存）";
+            _btnRescue = new Button(); _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
             _btnRescue.Location = new Point(16, 212); _btnRescue.Size = new Size(300, 36);
             _btnRescue.Click += OnRescueClick;
             _form.Controls.Add(_btnRescue);
 
             _lblStatus = new Label(); _lblStatus.Location = new Point(16, 258); _lblStatus.Size = new Size(730, 130);
-            _lblStatus.Text = "只读监测：不结束 Revit 进程、不修改任何插件；仅在确认恢复后先备份再发送保存键。";
+            _lblStatus.Text = "Read-only monitoring: never terminates Revit or modifies add-ins; after confirmed recovery, backs up first, then sends Ctrl+S.";
             _form.Controls.Add(_lblStatus);
 
             ContextMenuStrip menu = new ContextMenuStrip();
-            ToolStripItem showItem = menu.Items.Add("显示窗口");
+            ToolStripItem showItem = menu.Items.Add("Show Window");
             showItem.Click += delegate { _form.Show(); _form.BringToFront(); };
-            ToolStripItem exitItem = menu.Items.Add("退出监测");
+            ToolStripItem exitItem = menu.Items.Add("Exit Monitoring");
             exitItem.Click += delegate { _allowExit = true; _tray.Visible = false; Application.Exit(); };
 
             _tray = new NotifyIcon();
@@ -499,8 +499,8 @@ namespace RevitWatch
                 if (s.Pulse.Saving) ev += "  savingSince=" + DateTime.FromBinary(s.Pulse.SavingSinceUtc).ToString("HH:mm:ss");
             }
 
-            if (s.UptimeSec < 120) return "STARTING|" + ev + "|启动宽限期（120 秒），正在等待 Revit 完成加载。";
-            if (s.HasPulse && s.Pulse.Saving) return "SAVING|" + ev + "|Revit 正在保存或同步中心文件，请勿打断。";
+            if (s.UptimeSec < 120) return "STARTING|" + ev + "|Startup grace period (120s), waiting for Revit to finish loading.";
+            if (s.HasPulse && s.Pulse.Saving) return "SAVING|" + ev + "|Revit is saving or syncing the central file; do not interrupt.";
 
             bool uiBusy = s.UiCpuDelta >= UI_CPU_BUSY;
             bool beatDead = s.HasPulse && s.BeatAgeSec >= BEAT_DEAD_SEC;
@@ -511,32 +511,32 @@ namespace RevitWatch
             {
                 _badCount = 0; _okCount++;
                 state = (s.PumpRttMs > rttBase) ? "DEGRADED" : "HEALTHY";
-                if (beatDead) advice = "界面线程响应正常；内部心跳暂停（空闲或窗口失焦），不是卡死。";
-                else advice = (state == "DEGRADED") ? "响应正在变慢，建议先手动保存一次。" : "Revit 界面线程存活并正常响应。";
+                if (beatDead) advice = "UI thread responsive; internal heartbeat paused (idle or window unfocused), not a hang.";
+                else advice = (state == "DEGRADED") ? "Response is slowing down; consider saving manually." : "Revit UI thread alive and responding normally.";
             }
             else if (uiBusy)
             {
                 _badCount++; _okCount = 0;
                 state = "BUSY_COMPUTING";
-                advice = "消息泵超时但界面线程 CPU 在推进，属于长操作计算，不是死锁，可等待或布防抢救。";
+                advice = "Message pump timed out but UI thread CPU is advancing: long operation, not a deadlock; wait or arm rescue.";
             }
             else if (s.HasPulse && beatDead)
             {
                 _badCount++; _okCount = 0;
                 state = (_badCount >= ENTER_BAD) ? "CONFIRMED_HANG" : "SUSPECT_HANG";
-                advice = "消息泵停滞、内部心跳停止且界面线程 CPU 闲置，请启用抢救盯守恢复。";
+                advice = "Message pump stalled, heartbeat stopped, UI thread CPU idle; arm rescue to watch for recovery.";
             }
             else if (!s.HasPulse)
             {
                 _badCount++; _okCount = 0;
                 state = (_badCount >= ENTER_BAD) ? "SUSPECT_HANG_FALLBACK" : "OBSERVING";
-                advice = "降级模式（无内部心跳）：消息泵停滞且界面线程 CPU 闲置。";
+                advice = "Fallback mode (no internal heartbeat): message pump stalled and UI thread CPU idle.";
             }
             else
             {
                 _badCount = 0; _okCount++;
                 state = "HEALTHY";
-                advice = "Revit 界面线程存活。";
+                advice = "Revit UI thread alive.";
             }
             if (_okCount >= EXIT_BAD) _badCount = 0;
             return state + "|" + ev + "|" + advice;
@@ -610,7 +610,7 @@ namespace RevitWatch
                 else if (state == "CONFIRMED_HANG") { c = Color.Firebrick; ic = _iconRed; }
 
                 _lblState.ForeColor = c;
-                _lblState.Text = StateCn(state) + "   " + DateTime.Now.ToString("HH:mm:ss") + "   （已持续 " + (int)(DateTime.Now - _stateSince).TotalSeconds + " 秒）";
+                _lblState.Text = StateText(state) + "   " + DateTime.Now.ToString("HH:mm:ss") + "   (elapsed " + (int)(DateTime.Now - _stateSince).TotalSeconds + "s)";
                 _lblEvidence.Text = evFull;
                 _lblAdvice.Text = advice;
                 _tray.Icon = ic;
@@ -621,14 +621,14 @@ namespace RevitWatch
                     LogState(state, evFull, dumpRing);
                     if (state == "CONFIRMED_HANG" && (DateTime.Now - _lastBalloon).TotalSeconds >= BALLOON_COOLDOWN_SEC)
                     {
-                        _tray.ShowBalloonTip(5000, "RevitWatch", "确认 Revit 卡死：消息泵停滞且界面线程空闲，已开启抢救时会自动盯守恢复", ToolTipIcon.Warning);
+                        _tray.ShowBalloonTip(5000, "RevitWatch", "Confirmed Revit hang: message pump stalled and UI thread idle; rescue will watch for recovery if armed", ToolTipIcon.Warning);
                         _lastBalloon = DateTime.Now;
                     }
                     _lastState = state; _stateSince = DateTime.Now;
                 }
                 _ring.Add(DateTime.Now.ToString("HH:mm:ss") + " " + state + " " + ev);
                 while (_ring.Count > RING_MAX) _ring.RemoveAt(0);
-                _tray.Text = "RevitWatch：" + StateCn(state);
+                _tray.Text = "RevitWatch: " + StateText(state);
 
                 if (_ev.Updated != DateTime.MinValue && state == "CONFIRMED_HANG" && string.IsNullOrEmpty(_ev.WaitChain))
                 {
@@ -640,18 +640,18 @@ namespace RevitWatch
                     });
                 }
                 if (state == "CONFIRMED_HANG" && !string.IsNullOrEmpty(_ev.WaitChain))
-                    _lblAdvice.Text = advice + "  等待链：" + _ev.WaitChain;
+                    _lblAdvice.Text = advice + "  Wait chain: " + _ev.WaitChain;
 
                 if (_rescueOn && !_rescueBusy && !_backupPending) RunRescueStep(s, state);
             }
-            catch (Exception ex) { _lblStatus.Text = "采样异常：" + ex.Message; }
+            catch (Exception ex) { _lblStatus.Text = "Sampling error: " + ex.Message; }
         }
 
         private static void CreateBackupAsync(Sample s)
         {
             _backupPending = true;
             _btnRescue.Enabled = false;
-            _lblStatus.Text = "正在后台备份模型、journal 与最近自动保存副本...";
+            _lblStatus.Text = "Backing up model, journal, and recent Autosave copies in background...";
             int pid = s.Pid;
             string model = s.HasPulse ? s.Pulse.ModelPath : "";
             ThreadPool.QueueUserWorkItem(delegate
@@ -718,12 +718,12 @@ namespace RevitWatch
                     {
                         _rescueOn = true; _sawHang = false; _recoveredTicks = 0;
                         _rescueStartedAt = DateTime.Now;
-                        _btnRescue.Text = "停止抢救";
-                        _lblStatus.Text = "抢救已布防，模型备份成功：" + modelOk + " ｜ 备份目录：" + dir + " ｜ 尚未观测到卡死，不会发送保存键";
+                        _btnRescue.Text = "Stop Rescue";
+                        _lblStatus.Text = "Rescue armed; model backup OK: " + modelOk + " | Backup: " + dir + " | No hang observed yet, Ctrl+S will not be sent";
                     }
                     else
                     {
-                        _lblStatus.Text = "模型备份失败，抢救未启用。备份目录：" + dir;
+                        _lblStatus.Text = "Model backup failed; rescue not armed. Backup: " + dir;
                     }
                     _btnRescue.Enabled = true;
                 }
@@ -746,36 +746,36 @@ namespace RevitWatch
             if (s.Proc == null)
             {
                 _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                _btnRescue.Text = "启用抢救（确认恢复后自动保存）";
-                _lblStatus.Text = "Revit 已退出或重启，抢救已自动停止 ｜ 备份目录：" + _backupDir;
+                _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
+                _lblStatus.Text = "Revit exited or restarted; rescue auto-disabled | Backup: " + _backupDir;
                 LogState("REVIT_RESTARTED", "rescue auto-disabled");
                 return;
             }
             if ((DateTime.Now - _rescueStartedAt).TotalMinutes >= RESCUE_MAX_MIN)
             {
                 _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                _btnRescue.Text = "启用抢救（确认恢复后自动保存）";
-                _lblStatus.Text = "抢救盯守超时（" + RESCUE_MAX_MIN + " 分钟），建议归档现场后重启并留意自动恢复 ｜ 备份目录：" + _backupDir;
+                _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
+                _lblStatus.Text = "Rescue watch timed out (" + RESCUE_MAX_MIN + " min); archive state, restart, and watch for auto-recovery | Backup: " + _backupDir;
                 return;
             }
-            if (state == "SAVING") { _recoveredTicks = 0; _lblStatus.Text = "正在保存或同步中，抢救等待且不发送保存键 ｜ 备份目录：" + _backupDir; return; }
+            if (state == "SAVING") { _recoveredTicks = 0; _lblStatus.Text = "Saving or syncing; rescue waiting, Ctrl+S not sent | Backup: " + _backupDir; return; }
 
             if (state == "SUSPECT_HANG" || state == "CONFIRMED_HANG" || state == "SUSPECT_HANG_FALLBACK")
             {
                 _sawHang = true; _recoveredTicks = 0;
-                _lblStatus.Text = "于 " + DateTime.Now.ToString("HH:mm:ss") + " 观测到卡死，等待恢复 ｜ 备份目录：" + _backupDir;
+                _lblStatus.Text = "Hang observed at " + DateTime.Now.ToString("HH:mm:ss") + ", waiting for recovery | Backup: " + _backupDir;
                 return;
             }
             if (!_sawHang)
             {
-                _lblStatus.Text = "抢救已布防；尚未观测到卡死，不会发送保存键 ｜ 备份目录：" + _backupDir;
+                _lblStatus.Text = "Rescue armed; no hang observed yet, Ctrl+S will not be sent | Backup: " + _backupDir;
                 return;
             }
-            if (state != "HEALTHY" && state != "DEGRADED") { _recoveredTicks = 0; _lblStatus.Text = "抢救盯守中，等待稳定恢复 ｜ 备份目录：" + _backupDir; return; }
+            if (state != "HEALTHY" && state != "DEGRADED") { _recoveredTicks = 0; _lblStatus.Text = "Rescue watching, waiting for stable recovery | Backup: " + _backupDir; return; }
 
             _recoveredTicks++;
-            if (_recoveredTicks < 2) { _lblStatus.Text = "正在二次确认恢复（" + _recoveredTicks + "/2）... ｜ 备份目录：" + _backupDir; return; }
-            if (string.IsNullOrEmpty(_backupModel)) { _lblStatus.Text = "已恢复但缺少模型备份，请手动保存 ｜ 备份目录：" + _backupDir; return; }
+            if (_recoveredTicks < 2) { _lblStatus.Text = "Confirming recovery (" + _recoveredTicks + "/2)... | Backup: " + _backupDir; return; }
+            if (string.IsNullOrEmpty(_backupModel)) { _lblStatus.Text = "Recovered but no model backup; save manually | Backup: " + _backupDir; return; }
 
             _rescueBusy = true;
             try
@@ -790,7 +790,7 @@ namespace RevitWatch
                         Thread.Sleep(900);
                         if (Native.GetForegroundWindow() != s.MainHwnd)
                         {
-                            _lblStatus.Text = "保存过程中前台窗口发生变化，请人工核对 ｜ 备份目录：" + _backupDir;
+                            _lblStatus.Text = "Foreground window changed during save; verify manually | Backup: " + _backupDir;
                             return;
                         }
                         long after = File.GetLastWriteTimeUtc(_backupModel).Ticks;
@@ -798,15 +798,15 @@ namespace RevitWatch
                         if (saved)
                         {
                             _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                            _btnRescue.Text = "启用抢救（确认恢复后自动保存）";
-                            _lblStatus.Text = "已恢复且保存已核实（文件时间戳或 journal 记录）｜ 备份目录：" + _backupDir;
+                            _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
+                            _lblStatus.Text = "Recovered and save verified (file timestamp or journal record) | Backup: " + _backupDir;
                             LogState("SAVE_VERIFIED", _backupModel);
                         }
-                        else _lblStatus.Text = "已发送保存键但未核实落盘，请人工检查 ｜ 备份目录：" + _backupDir;
+                        else _lblStatus.Text = "Ctrl+S sent but save not verified; check manually | Backup: " + _backupDir;
                     }
-                    else _lblStatus.Text = "前台窗口不是 Revit，未发送保存键 ｜ 备份目录：" + _backupDir;
+                    else _lblStatus.Text = "Foreground window is not Revit; Ctrl+S not sent | Backup: " + _backupDir;
                 }
-                else _lblStatus.Text = "无法将 Revit 置于前台，未发送保存键 ｜ 备份目录：" + _backupDir;
+                else _lblStatus.Text = "Could not bring Revit to foreground; Ctrl+S not sent | Backup: " + _backupDir;
             }
             finally { _rescueBusy = false; }
         }
@@ -819,7 +819,7 @@ namespace RevitWatch
                 string model = (s.HasPulse) ? s.Pulse.ModelPath : "";
                 if (string.IsNullOrEmpty(model) || !File.Exists(model))
                 {
-                    MessageBox.Show("未检测到 Revit 中打开的活动模型，请先打开一个 .rvt 项目再启用抢救。", "RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show("No active model detected in Revit. Open a .rvt project before arming rescue.", "RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 CreateBackupAsync(s);
@@ -827,8 +827,8 @@ namespace RevitWatch
             else
             {
                 _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                _btnRescue.Text = "启用抢救（确认恢复后自动保存）";
-                _lblStatus.Text = "抢救已手动停止。";
+                _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
+                _lblStatus.Text = "Rescue manually stopped.";
             }
         }
 
