@@ -92,6 +92,11 @@ namespace RevitWatchSetup
 
     internal static class Installer
     {
+        private const int MOVEFILE_DELAY_UNTIL_REBOOT = 0x4;
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        private static extern bool MoveFileEx(string lpExistingFileName, string lpNewFileName, int dwFlags);
+
         private static void Extract(string resource, string target)
         {
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource))
@@ -176,6 +181,14 @@ namespace RevitWatchSetup
                 Extract("RevitPulse." + y + ".dll", Path.Combine(dir, "RevitPulse", y.ToString(), "RevitPulse.dll"));
             }
 
+            string setupExe = Path.Combine(dir, "Setup.exe");
+            string sourceSetup = Assembly.GetExecutingAssembly().Location;
+            if (!string.Equals(sourceSetup, setupExe, StringComparison.OrdinalIgnoreCase))
+            {
+                try { File.Copy(sourceSetup, setupExe, true); }
+                catch { setupExe = sourceSetup; }
+            }
+
             StringBuilder sb = new StringBuilder();
             foreach (int y in Program.Years)
             {
@@ -205,7 +218,7 @@ namespace RevitWatchSetup
             {
                 if (k != null) k.SetValue("InstallDir", dir);
             }
-            RegisterUninstall(dir, watchExe);
+            RegisterUninstall(dir, watchExe, setupExe);
 
             sb.Insert(0, "Installation complete. Location: " + dir + "\r\n");
             sb.AppendLine("Restart Revit to load the heartbeat add-in. On the unsigned add-in warning, choose \"Always Load\".");
@@ -213,12 +226,11 @@ namespace RevitWatchSetup
             return sb.ToString();
         }
 
-        private static void RegisterUninstall(string dir, string watchExe)
+        private static void RegisterUninstall(string dir, string watchExe, string setupExe)
         {
             using (RegistryKey k = Registry.LocalMachine.CreateSubKey(Program.UninstallKey))
             {
                 if (k == null) return;
-                string setupExe = Assembly.GetExecutingAssembly().Location;
                 k.SetValue("DisplayName", "RevitWatch v2 (Revit Real-time Monitor and Rescue)");
                 k.SetValue("DisplayVersion", "2.0");
                 k.SetValue("Publisher", "DASU2001");
@@ -269,8 +281,10 @@ namespace RevitWatchSetup
                 string root = Path.GetPathRoot(dir);
                 if (!string.Equals(dir, root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(dir))
                 {
+                    string selfExe = Assembly.GetExecutingAssembly().Location;
                     foreach (string f in Directory.GetFiles(dir))
                     {
+                        if (string.Equals(Path.GetFullPath(f), selfExe, StringComparison.OrdinalIgnoreCase)) continue;
                         File.Delete(f);
                     }
                     foreach (string d in Directory.GetDirectories(dir))
@@ -279,10 +293,39 @@ namespace RevitWatchSetup
                         Directory.Delete(d, true);
                     }
                     string[] left = Directory.GetFileSystemEntries(dir);
-                    if (left.Length == 0 || (left.Length == 1 && string.Equals(Path.GetFileName(left[0]), "revit_rescue_backup", StringComparison.OrdinalIgnoreCase)))
+                    bool onlyExpected = true;
+                    foreach (string e in left)
                     {
-                        Directory.Delete(dir, true);
-                        sb.AppendLine("  [OK] Removed install directory " + dir);
+                        string name = Path.GetFileName(e);
+                        bool isBackup = string.Equals(name, "revit_rescue_backup", StringComparison.OrdinalIgnoreCase);
+                        bool isSelf = string.Equals(Path.GetFullPath(e), selfExe, StringComparison.OrdinalIgnoreCase);
+                        if (!isBackup && !isSelf) { onlyExpected = false; break; }
+                    }
+                    if (onlyExpected)
+                    {
+                        if (File.Exists(selfExe) && string.Equals(Path.GetDirectoryName(Path.GetFullPath(selfExe)), dir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { MoveFileEx(selfExe, null, MOVEFILE_DELAY_UNTIL_REBOOT); } catch { }
+                        }
+                        bool hasBackup = false;
+                        foreach (string e in left)
+                            if (string.Equals(Path.GetFileName(e), "revit_rescue_backup", StringComparison.OrdinalIgnoreCase)) hasBackup = true;
+                        if (hasBackup)
+                        {
+                            sb.AppendLine("  [OK] Removed install files; rescue backups kept in " + dir);
+                        }
+                        else
+                        {
+                            try
+                            {
+                                Directory.Delete(dir, true);
+                                sb.AppendLine("  [OK] Removed install directory " + dir);
+                            }
+                            catch
+                            {
+                                sb.AppendLine("  [WARN] Setup.exe will be removed after reboot; install directory: " + dir);
+                            }
+                        }
                     }
                     else
                     {

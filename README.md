@@ -34,6 +34,7 @@
 
 | 界面显示 | 内部状态 | 含义与建议 |
 |---|---|---|
+| 未运行 | `NOT_RUNNING` | 未检测到 Revit 进程，启动 Revit 后自动进入判定 |
 | 健康 | `HEALTHY` | 界面线程存活且响应正常 |
 | 响应变慢 | `DEGRADED` | 泵仍通过但 RTT 超过基线，建议先手动保存 |
 | 启动宽限 | `STARTING` | Revit 启动后 120 秒内不判定 |
@@ -78,7 +79,8 @@
 ### 卸载 / 回滚
 
 - 在「设置 → 应用 → 安装的应用」中找到 `RevitWatch v2` 卸载，或以管理员身份运行 `Setup.exe /uninstall`，或在安装器界面点「卸载」。
-- 卸载动作：删除三版 `RevitPulse.addin`、所有用户桌面快捷方式、安装目录（**保留 `revit_rescue_backup` 抢救备份目录**）及注册表卸载项。重启 Revit 即完全卸载插件。
+- 安装器会在安装时把自身复制到 `<安装目录>\Setup.exe` 并注册为卸载入口，因此无需保留下载目录中的副本。
+- 卸载动作：删除三版 `RevitPulse.addin`、所有用户桌面快捷方式、安装目录（**保留 `revit_rescue_backup` 抢救备份目录**）及注册表卸载项。当前运行的 `Setup.exe` 由系统标记在重启后清理。重启 Revit 即完全卸载插件。
 - 看门狗是独立 exe，关闭即停；旧版 `legacy\` 脚本随时可用。
 
 ---
@@ -100,7 +102,7 @@
 只需系统自带的 .NET Framework 4.x 编译器 `csc.exe`（`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`）。
 
 1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。脚本中 3 处 `/r:` 引用默认指向 `D:\WORK\REVIT\<年>\Revit <年>\`（示例路径），请按实际 Revit 安装路径修改这 3 行。
-2. `RevitPulse\build_watch.cmd`：编译 `RevitWatch.exe` 到工具根目录。`RevitWatch.cs` 含中文，已存为 UTF-8 with BOM，脚本带 `/codepage:65001`。
+2. `RevitPulse\build_watch.cmd`：编译 `RevitWatch.exe` 到工具根目录。源码为纯英文 UTF-8；中文文案在 `lang\zh.txt`，脚本带 `/codepage:65001`。
 3. `RevitPulse\build_all.cmd`：一键完成以上两步并运行 `RevitWatch.exe -SelfTest`，应看到 `RESULT=PASS` 与 `ALL_BUILD_OK`。
 4. `Setup\build_setup.cmd`：把 `RevitWatch.exe`、三版 `RevitPulse.dll` 与 `lang\zh.txt` / `lang\en.txt` 作为嵌入资源编译为根目录 `Setup.exe`。修改安装器源码（`Setup\src\Setup.cs`）、语言包或重新构建看门狗后需重跑此脚本。
 
@@ -112,7 +114,7 @@
 
 - 随包提供的 `RevitWatch.exe` 已通过 `-SelfTest`（`RESULT=PASS`；自检合成样本包含 `BeatAgeSec` 字段，迟滞序列按 `ENTER_BAD` 动态生成）。
 - 2018 / 2019 / 2020 三版 `RevitPulse.dll` 均已完成真机加载验证（journal 出现 `API_SUCCESS`，心跳 MMF `Local\RevitPulse_<PID>` 200ms 推进）；首次加载未签名附加模块时需选择加载，且需重启 Revit 后生效。
-- 迟滞 4 tick（约 8 秒）与基线上限 1000ms 依据 2026-12-23 至 12-26 采集的运行日志标定（28 次 `CONFIRMED_HANG`，系统事件 Display 4101 / Application 1002 均为 0）；仍无 Windows 1002 挂起事件样本，阈值需继续结合日志标定。
+- 迟滞 4 tick（约 8 秒）与基线上限 1000ms 依据多日真实运行日志标定；仍无 Windows 1002 挂起事件样本，阈值需继续结合日志调整。
 - 监测为只读外部观测 + 内部心跳，不会也不应修改模型内容。
 
 ---
@@ -145,13 +147,15 @@
 **输出（界面状态行）**：
 
 ```text
-HEALTHY  PID=39316  heartbeat=alive seq=320 yr=2020 beatAge=0.1s pump=pass(0ms, base=2852ms) hungFlag=no modal=no model=(none)
+健康   16:16:33（已持续 12 秒）
+PID=39316  heartbeat=alive seq=320 yr=2020 beatAge=0.1s pump=pass(0ms, base=600ms) hungFlag=no modal=no model=(none)
+Revit 界面线程存活并正常响应。
 ```
 
 **输出（事件日志 `%TEMP%\revit_watch_events.jsonl`）**：
 
 ```json
-{"ts":"2026-12-26 15:16:33","state":"HEALTHY","evidence":"PID=39316  heartbeat=alive seq=320 yr=2020 beatAge=0.1s pump=pass(0ms, base=2852ms) hungFlag=no modal=no model=(none)"}
+{"ts":"2026-12-26 16:16:33","state":"HEALTHY","evidence":"PID=39316  heartbeat=alive seq=320 yr=2020 beatAge=0.1s pump=pass(0ms, base=600ms) hungFlag=no modal=no model=(none)"}
 ```
 
 **输出（抢救备份，仅手动点击布防且四道闸门全通过后）**：`<安装目录>\revit_rescue_backup\<时间戳>\` 下的 `.rvt` 原文件、最新 journal、最近 2 个 Autosave；恢复并校验成功后写 `SAVE_VERIFIED`。
