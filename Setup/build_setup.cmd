@@ -9,7 +9,7 @@ set "OUT=%ROOT%\Setup.exe"
 set "LOG=%~dp0build_setup.log"
 
 echo === BUILD SETUP %DATE% %TIME% === > "%LOG%"
-"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /win32manifest:"%MAN%" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /resource:"%ROOT%\RevitWatch.exe",RevitWatch.exe /resource:"%ROOT%\RevitPulse\2018\RevitPulse.dll",RevitPulse.2018.dll /resource:"%ROOT%\RevitPulse\2019\RevitPulse.dll",RevitPulse.2019.dll /resource:"%ROOT%\RevitPulse\2020\RevitPulse.dll",RevitPulse.2020.dll /out:"%OUT%" "%SRC%" >> "%LOG%" 2>&1
+"%CSC%" /nologo /codepage:65001 /target:winexe /optimize+ /win32manifest:"%MAN%" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /resource:"%ROOT%\RevitWatch.exe",RevitWatch.exe /resource:"%ROOT%\lang\zh.txt",lang.zh.txt /resource:"%ROOT%\lang\en.txt",lang.en.txt /resource:"%ROOT%\RevitPulse\2018\RevitPulse.dll",RevitPulse.2018.dll /resource:"%ROOT%\RevitPulse\2019\RevitPulse.dll",RevitPulse.2019.dll /resource:"%ROOT%\RevitPulse\2020\RevitPulse.dll",RevitPulse.2020.dll /out:"%OUT%" "%SRC%" >> "%LOG%" 2>&1
 if errorlevel 1 goto fail
 echo BUILD_OK >> "%LOG%"
 echo BUILD_OK

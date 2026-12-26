@@ -178,22 +178,38 @@ namespace RevitWatch
         private const int BALLOON_COOLDOWN_SEC = 60;
         private const int RESCUE_MAX_MIN = 30;
         private const int RING_MAX = 60;
-        private const string WINDOW_TITLE = "RevitWatch - Read-only Monitor and Rescue";
+        private const string WINDOW_TITLE = "RevitWatch";
         private static string StateText(string s)
         {
-            switch (s)
+            return L("state." + s);
+        }
+
+        private static Dictionary<string, string> _strings = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private static string _lang = "zh";
+
+        private static void LoadLang(string lang)
+        {
+            _lang = (lang == "en") ? "en" : "zh";
+            _strings.Clear();
+            string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lang", _lang + ".txt");
+            if (!File.Exists(file)) return;
+            try
             {
-                case "HEALTHY": return "Healthy";
-                case "DEGRADED": return "Degraded";
-                case "STARTING": return "Starting";
-                case "SAVING": return "Saving / Syncing";
-                case "BUSY_COMPUTING": return "Busy Computing";
-                case "SUSPECT_HANG": return "Suspect Hang";
-                case "CONFIRMED_HANG": return "Confirmed Hang";
-                case "SUSPECT_HANG_FALLBACK": return "Suspect Hang (Fallback)";
-                case "OBSERVING": return "Observing";
-                default: return s;
+                foreach (string line in File.ReadAllLines(file, Encoding.UTF8))
+                {
+                    if (string.IsNullOrWhiteSpace(line) || line.StartsWith("#")) continue;
+                    int i = line.IndexOf('=');
+                    if (i > 0) _strings[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim();
+                }
             }
+            catch { }
+        }
+
+        private static string L(string key, params object[] args)
+        {
+            string v;
+            if (!_strings.TryGetValue(key, out v)) v = key;
+            return (args == null || args.Length == 0) ? v : string.Format(v, args);
         }
 
         private static Mutex _mutex;
@@ -201,12 +217,14 @@ namespace RevitWatch
         private static System.Windows.Forms.Timer _timer;
         private static NotifyIcon _tray;
         private static Icon _iconGray, _iconGreen, _iconAmber, _iconRed;
-        private static Label _lblState, _lblEvidence, _lblAdvice, _lblStatus;
+        private static Label _lblState, _lblEvidence, _lblAdvice, _lblStatus, _lblLang;
         private static Button _btnRescue;
+        private static ComboBox _langBox;
+        private static ToolStripItem _menuShow, _menuExit;
         private static int _badCount, _okCount, _lastTid, _recoveredTicks;
         private static double _lastUiCpu = -1, _lastPid = -1;
         private static DateTime _stateSince = DateTime.Now, _lastBalloon = DateTime.MinValue, _rescueStartedAt = DateTime.MinValue;
-        private static string _lastState = "";
+        private static string _lastState = "", _lastAdvice = "";
         private static string _eventLog = Path.Combine(Path.GetTempPath(), "revit_watch_events.jsonl");
         private static string _stateFile = Path.Combine(Path.GetTempPath(), "revit_watch_state.json");
         private static List<string> _ring = new List<string>();
@@ -236,6 +254,8 @@ namespace RevitWatch
                 return;
             }
             Application.EnableVisualStyles();
+            LoadState();
+            LoadLang(_lang);
             BuildUi();
             Application.Run(_form);
         }
@@ -270,7 +290,7 @@ namespace RevitWatch
 
             _lblState = new Label(); _lblState.Location = new Point(16, 14); _lblState.Size = new Size(720, 34);
             _lblState.Font = new Font("Segoe UI", 14, FontStyle.Bold);
-            _lblState.Text = "Initializing...";
+            _lblState.Text = L("ui.initializing");
             _form.Controls.Add(_lblState);
 
             _lblEvidence = new Label(); _lblEvidence.Location = new Point(16, 56); _lblEvidence.Size = new Size(730, 100);
@@ -279,20 +299,42 @@ namespace RevitWatch
             _lblAdvice = new Label(); _lblAdvice.Location = new Point(16, 164); _lblAdvice.Size = new Size(730, 40);
             _form.Controls.Add(_lblAdvice);
 
-            _btnRescue = new Button(); _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
+            _btnRescue = new Button(); _btnRescue.Text = L("ui.armRescue");
             _btnRescue.Location = new Point(16, 212); _btnRescue.Size = new Size(300, 36);
             _btnRescue.Click += OnRescueClick;
             _form.Controls.Add(_btnRescue);
 
             _lblStatus = new Label(); _lblStatus.Location = new Point(16, 258); _lblStatus.Size = new Size(730, 130);
-            _lblStatus.Text = "Read-only monitoring: never terminates Revit or modifies add-ins; after confirmed recovery, backs up first, then sends Ctrl+S.";
+            _lblStatus.Text = L("ui.statusIntro");
             _form.Controls.Add(_lblStatus);
 
+            _lblLang = new Label();
+            _lblLang.Location = new Point(16, 402);
+            _lblLang.Size = new Size(60, 24);
+            _form.Controls.Add(_lblLang);
+
+            _langBox = new ComboBox();
+            _langBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _langBox.Location = new Point(76, 398);
+            _langBox.Size = new Size(120, 24);
+            _langBox.Items.Add(L("ui.langZh"));
+            _langBox.Items.Add(L("ui.langEn"));
+            _langBox.SelectedIndex = (_lang == "en") ? 1 : 0;
+            _langBox.SelectedIndexChanged += delegate
+            {
+                string next = (_langBox.SelectedIndex == 1) ? "en" : "zh";
+                if (next == _lang) return;
+                LoadLang(next);
+                SaveState();
+                ApplyLanguage();
+            };
+            _form.Controls.Add(_langBox);
+
             ContextMenuStrip menu = new ContextMenuStrip();
-            ToolStripItem showItem = menu.Items.Add("Show Window");
-            showItem.Click += delegate { _form.Show(); _form.BringToFront(); };
-            ToolStripItem exitItem = menu.Items.Add("Exit Monitoring");
-            exitItem.Click += delegate { _allowExit = true; _tray.Visible = false; Application.Exit(); };
+            _menuShow = menu.Items.Add(L("ui.trayShow"));
+            _menuShow.Click += delegate { _form.Show(); _form.BringToFront(); };
+            _menuExit = menu.Items.Add(L("ui.trayExit"));
+            _menuExit.Click += delegate { _allowExit = true; _tray.Visible = false; Application.Exit(); };
 
             _tray = new NotifyIcon();
             _tray.Icon = _iconGray;
@@ -311,7 +353,6 @@ namespace RevitWatch
             };
             _form.FormClosed += delegate { _timer.Stop(); _tray.Visible = false; _tray.Dispose(); };
 
-            LoadState();
             _timer = new System.Windows.Forms.Timer(); _timer.Interval = TICK_MS; _timer.Tick += OnTick; _timer.Start();
             OnTick(null, null);
         }
@@ -324,8 +365,10 @@ namespace RevitWatch
                 string t = File.ReadAllText(_stateFile);
                 string b = ExtractJson(t, "backupDir");
                 string m = ExtractJson(t, "backupModel");
+                string lg = ExtractJson(t, "lang");
                 if (!string.IsNullOrEmpty(b) && Directory.Exists(b)) _backupDir = b;
                 if (!string.IsNullOrEmpty(m) && File.Exists(m)) _backupModel = m;
+                _lang = (lg == "en") ? "en" : "zh";
             }
             catch { }
         }
@@ -334,8 +377,26 @@ namespace RevitWatch
         {
             try
             {
-                string json = "{\"backupDir\":\"" + EscapeJson(_backupDir) + "\",\"backupModel\":\"" + EscapeJson(_backupModel) + "\",\"ts\":\"" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\"}";
+                string json = "{\"backupDir\":\"" + EscapeJson(_backupDir) + "\",\"backupModel\":\"" + EscapeJson(_backupModel) + "\",\"lang\":\"" + _lang + "\",\"ts\":\"" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\"}";
                 File.WriteAllText(_stateFile, json, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        private static void ApplyLanguage()
+        {
+            try
+            {
+                _lblLang.Text = L("ui.language");
+                _langBox.Items[0] = L("ui.langZh");
+                _langBox.Items[1] = L("ui.langEn");
+                _menuShow.Text = L("ui.trayShow");
+                _menuExit.Text = L("ui.trayExit");
+                _btnRescue.Text = _rescueOn ? L("ui.stopRescue") : L("ui.armRescue");
+                _lblState.Text = StateText(_lastState) + "   " + DateTime.Now.ToString("HH:mm:ss");
+                _lblAdvice.Text = _lastAdvice;
+                _lblStatus.Text = L("ui.statusIntro");
+                _tray.Text = L("ui.trayPrefix") + StateText(_lastState);
             }
             catch { }
         }
@@ -499,8 +560,8 @@ namespace RevitWatch
                 if (s.Pulse.Saving) ev += "  savingSince=" + DateTime.FromBinary(s.Pulse.SavingSinceUtc).ToString("HH:mm:ss");
             }
 
-            if (s.UptimeSec < 120) return "STARTING|" + ev + "|Startup grace period (120s), waiting for Revit to finish loading.";
-            if (s.HasPulse && s.Pulse.Saving) return "SAVING|" + ev + "|Revit is saving or syncing the central file; do not interrupt.";
+            if (s.UptimeSec < 120) return "STARTING|" + ev + "|" + L("advice.starting");
+            if (s.HasPulse && s.Pulse.Saving) return "SAVING|" + ev + "|" + L("advice.saving");
 
             bool uiBusy = s.UiCpuDelta >= UI_CPU_BUSY;
             bool beatDead = s.HasPulse && s.BeatAgeSec >= BEAT_DEAD_SEC;
@@ -511,32 +572,32 @@ namespace RevitWatch
             {
                 _badCount = 0; _okCount++;
                 state = (s.PumpRttMs > rttBase) ? "DEGRADED" : "HEALTHY";
-                if (beatDead) advice = "UI thread responsive; internal heartbeat paused (idle or window unfocused), not a hang.";
-                else advice = (state == "DEGRADED") ? "Response is slowing down; consider saving manually." : "Revit UI thread alive and responding normally.";
+                if (beatDead) advice = L("advice.idleBeat");
+                else advice = (state == "DEGRADED") ? L("advice.degraded") : L("advice.healthy");
             }
             else if (uiBusy)
             {
                 _badCount++; _okCount = 0;
                 state = "BUSY_COMPUTING";
-                advice = "Message pump timed out but UI thread CPU is advancing: long operation, not a deadlock; wait or arm rescue.";
+                advice = L("advice.busy");
             }
             else if (s.HasPulse && beatDead)
             {
                 _badCount++; _okCount = 0;
                 state = (_badCount >= ENTER_BAD) ? "CONFIRMED_HANG" : "SUSPECT_HANG";
-                advice = "Message pump stalled, heartbeat stopped, UI thread CPU idle; arm rescue to watch for recovery.";
+                advice = L("advice.hang");
             }
             else if (!s.HasPulse)
             {
                 _badCount++; _okCount = 0;
                 state = (_badCount >= ENTER_BAD) ? "SUSPECT_HANG_FALLBACK" : "OBSERVING";
-                advice = "Fallback mode (no internal heartbeat): message pump stalled and UI thread CPU idle.";
+                advice = L("advice.fallback");
             }
             else
             {
                 _badCount = 0; _okCount++;
                 state = "HEALTHY";
-                advice = "Revit UI thread alive.";
+                advice = L("advice.alive");
             }
             if (_okCount >= EXIT_BAD) _badCount = 0;
             return state + "|" + ev + "|" + advice;
@@ -610,9 +671,10 @@ namespace RevitWatch
                 else if (state == "CONFIRMED_HANG") { c = Color.Firebrick; ic = _iconRed; }
 
                 _lblState.ForeColor = c;
-                _lblState.Text = StateText(state) + "   " + DateTime.Now.ToString("HH:mm:ss") + "   (elapsed " + (int)(DateTime.Now - _stateSince).TotalSeconds + "s)";
+                _lblState.Text = StateText(state) + "   " + DateTime.Now.ToString("HH:mm:ss") + L("ui.elapsed", (int)(DateTime.Now - _stateSince).TotalSeconds);
                 _lblEvidence.Text = evFull;
                 _lblAdvice.Text = advice;
+                _lastAdvice = advice;
                 _tray.Icon = ic;
 
                 if (state != _lastState)
@@ -621,14 +683,14 @@ namespace RevitWatch
                     LogState(state, evFull, dumpRing);
                     if (state == "CONFIRMED_HANG" && (DateTime.Now - _lastBalloon).TotalSeconds >= BALLOON_COOLDOWN_SEC)
                     {
-                        _tray.ShowBalloonTip(5000, "RevitWatch", "Confirmed Revit hang: message pump stalled and UI thread idle; rescue will watch for recovery if armed", ToolTipIcon.Warning);
+                        _tray.ShowBalloonTip(5000, "RevitWatch", L("ui.balloon"), ToolTipIcon.Warning);
                         _lastBalloon = DateTime.Now;
                     }
                     _lastState = state; _stateSince = DateTime.Now;
                 }
                 _ring.Add(DateTime.Now.ToString("HH:mm:ss") + " " + state + " " + ev);
                 while (_ring.Count > RING_MAX) _ring.RemoveAt(0);
-                _tray.Text = "RevitWatch: " + StateText(state);
+                _tray.Text = L("ui.trayPrefix") + StateText(state);
 
                 if (_ev.Updated != DateTime.MinValue && state == "CONFIRMED_HANG" && string.IsNullOrEmpty(_ev.WaitChain))
                 {
@@ -640,18 +702,18 @@ namespace RevitWatch
                     });
                 }
                 if (state == "CONFIRMED_HANG" && !string.IsNullOrEmpty(_ev.WaitChain))
-                    _lblAdvice.Text = advice + "  Wait chain: " + _ev.WaitChain;
+                    _lblAdvice.Text = advice + L("ui.waitChain") + _ev.WaitChain;
 
                 if (_rescueOn && !_rescueBusy && !_backupPending) RunRescueStep(s, state);
             }
-            catch (Exception ex) { _lblStatus.Text = "Sampling error: " + ex.Message; }
+            catch (Exception ex) { _lblStatus.Text = L("ui.samplingError") + ex.Message; }
         }
 
         private static void CreateBackupAsync(Sample s)
         {
             _backupPending = true;
             _btnRescue.Enabled = false;
-            _lblStatus.Text = "Backing up model, journal, and recent Autosave copies in background...";
+            _lblStatus.Text = L("rescue.backingUp");
             int pid = s.Pid;
             string model = s.HasPulse ? s.Pulse.ModelPath : "";
             ThreadPool.QueueUserWorkItem(delegate
@@ -718,12 +780,12 @@ namespace RevitWatch
                     {
                         _rescueOn = true; _sawHang = false; _recoveredTicks = 0;
                         _rescueStartedAt = DateTime.Now;
-                        _btnRescue.Text = "Stop Rescue";
-                        _lblStatus.Text = "Rescue armed; model backup OK: " + modelOk + " | Backup: " + dir + " | No hang observed yet, Ctrl+S will not be sent";
+                        _btnRescue.Text = L("ui.stopRescue");
+                        _lblStatus.Text = L("rescue.armed", modelOk, dir);
                     }
                     else
                     {
-                        _lblStatus.Text = "Model backup failed; rescue not armed. Backup: " + dir;
+                        _lblStatus.Text = L("rescue.backupFailed", dir);
                     }
                     _btnRescue.Enabled = true;
                 }
@@ -746,36 +808,36 @@ namespace RevitWatch
             if (s.Proc == null)
             {
                 _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
-                _lblStatus.Text = "Revit exited or restarted; rescue auto-disabled | Backup: " + _backupDir;
+                _btnRescue.Text = L("ui.armRescue");
+                _lblStatus.Text = L("rescue.restarted", _backupDir);
                 LogState("REVIT_RESTARTED", "rescue auto-disabled");
                 return;
             }
             if ((DateTime.Now - _rescueStartedAt).TotalMinutes >= RESCUE_MAX_MIN)
             {
                 _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
-                _lblStatus.Text = "Rescue watch timed out (" + RESCUE_MAX_MIN + " min); archive state, restart, and watch for auto-recovery | Backup: " + _backupDir;
+                _btnRescue.Text = L("ui.armRescue");
+                _lblStatus.Text = L("rescue.timeout", RESCUE_MAX_MIN, _backupDir);
                 return;
             }
-            if (state == "SAVING") { _recoveredTicks = 0; _lblStatus.Text = "Saving or syncing; rescue waiting, Ctrl+S not sent | Backup: " + _backupDir; return; }
+            if (state == "SAVING") { _recoveredTicks = 0; _lblStatus.Text = L("rescue.savingWait", _backupDir); return; }
 
             if (state == "SUSPECT_HANG" || state == "CONFIRMED_HANG" || state == "SUSPECT_HANG_FALLBACK")
             {
                 _sawHang = true; _recoveredTicks = 0;
-                _lblStatus.Text = "Hang observed at " + DateTime.Now.ToString("HH:mm:ss") + ", waiting for recovery | Backup: " + _backupDir;
+                _lblStatus.Text = L("rescue.hangObserved", DateTime.Now.ToString("HH:mm:ss"), _backupDir);
                 return;
             }
             if (!_sawHang)
             {
-                _lblStatus.Text = "Rescue armed; no hang observed yet, Ctrl+S will not be sent | Backup: " + _backupDir;
+                _lblStatus.Text = L("rescue.armedNoHang", _backupDir);
                 return;
             }
-            if (state != "HEALTHY" && state != "DEGRADED") { _recoveredTicks = 0; _lblStatus.Text = "Rescue watching, waiting for stable recovery | Backup: " + _backupDir; return; }
+            if (state != "HEALTHY" && state != "DEGRADED") { _recoveredTicks = 0; _lblStatus.Text = L("rescue.watching", _backupDir); return; }
 
             _recoveredTicks++;
-            if (_recoveredTicks < 2) { _lblStatus.Text = "Confirming recovery (" + _recoveredTicks + "/2)... | Backup: " + _backupDir; return; }
-            if (string.IsNullOrEmpty(_backupModel)) { _lblStatus.Text = "Recovered but no model backup; save manually | Backup: " + _backupDir; return; }
+            if (_recoveredTicks < 2) { _lblStatus.Text = L("rescue.confirming", _recoveredTicks, _backupDir); return; }
+            if (string.IsNullOrEmpty(_backupModel)) { _lblStatus.Text = L("rescue.noBackup", _backupDir); return; }
 
             _rescueBusy = true;
             try
@@ -790,7 +852,7 @@ namespace RevitWatch
                         Thread.Sleep(900);
                         if (Native.GetForegroundWindow() != s.MainHwnd)
                         {
-                            _lblStatus.Text = "Foreground window changed during save; verify manually | Backup: " + _backupDir;
+                            _lblStatus.Text = L("rescue.foregroundChanged", _backupDir);
                             return;
                         }
                         long after = File.GetLastWriteTimeUtc(_backupModel).Ticks;
@@ -798,15 +860,15 @@ namespace RevitWatch
                         if (saved)
                         {
                             _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                            _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
-                            _lblStatus.Text = "Recovered and save verified (file timestamp or journal record) | Backup: " + _backupDir;
+                            _btnRescue.Text = L("ui.armRescue");
+                            _lblStatus.Text = L("rescue.verified", _backupDir);
                             LogState("SAVE_VERIFIED", _backupModel);
                         }
-                        else _lblStatus.Text = "Ctrl+S sent but save not verified; check manually | Backup: " + _backupDir;
+                        else _lblStatus.Text = L("rescue.unverified", _backupDir);
                     }
-                    else _lblStatus.Text = "Foreground window is not Revit; Ctrl+S not sent | Backup: " + _backupDir;
+                    else _lblStatus.Text = L("rescue.notRevit", _backupDir);
                 }
-                else _lblStatus.Text = "Could not bring Revit to foreground; Ctrl+S not sent | Backup: " + _backupDir;
+                else _lblStatus.Text = L("rescue.cannotForeground", _backupDir);
             }
             finally { _rescueBusy = false; }
         }
@@ -819,7 +881,7 @@ namespace RevitWatch
                 string model = (s.HasPulse) ? s.Pulse.ModelPath : "";
                 if (string.IsNullOrEmpty(model) || !File.Exists(model))
                 {
-                    MessageBox.Show("No active model detected in Revit. Open a .rvt project before arming rescue.", "RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    MessageBox.Show(L("rescue.noModel"), "RevitWatch", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
                 CreateBackupAsync(s);
@@ -827,8 +889,8 @@ namespace RevitWatch
             else
             {
                 _rescueOn = false; _sawHang = false; _recoveredTicks = 0;
-                _btnRescue.Text = "Arm Rescue (Auto-save on Recovery)";
-                _lblStatus.Text = "Rescue manually stopped.";
+                _btnRescue.Text = L("ui.armRescue");
+                _lblStatus.Text = L("rescue.stopped");
             }
         }
 

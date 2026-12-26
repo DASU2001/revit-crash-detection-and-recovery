@@ -169,6 +169,8 @@ namespace RevitWatchSetup
             }
 
             Extract("RevitWatch.exe", watchExe);
+            Extract("lang.zh.txt", Path.Combine(dir, "lang", "zh.txt"));
+            Extract("lang.en.txt", Path.Combine(dir, "lang", "en.txt"));
             foreach (int y in Program.Years)
             {
                 Extract("RevitPulse." + y + ".dll", Path.Combine(dir, "RevitPulse", y.ToString(), "RevitPulse.dll"));

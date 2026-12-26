@@ -15,9 +15,10 @@
 | `RevitPulse.dll`（×3 版） | `RevitPulse\2018\` `2019\` `2020\` | 在 Revit 进程内以 UI 线程 200ms 定时器写共享内存心跳 `Local\RevitPulse_<PID>`；发布版本、心跳时间、序号、活动模型路径、`IsModified`、保存起止时间。无界面、无模型写入、全异常兜底 |
 | `RevitWatch.exe` | 工具根目录 | 外部看门狗：单窗口仪表盘 + 系统托盘。每 2 秒采样并判定，拥有全部判定、抢救、日志与告警逻辑 |
 | `RevitWatch.exe` 内置证据 | — | Win32 消息泵 RTT、UI 主线程 CPU 增量、弹窗标题、journal 尾部、系统事件（Display 4101 / Application 1002）、WCT 等待链（仅确认卡死后） |
-| `Setup.exe` | 工具根目录 | 单文件安装器：内嵌看门狗与三版 DLL，可选安装位置、创建所有用户桌面快捷方式、注册卸载项；支持 `/uninstall` 卸载三版心跳插件与安装目录 |
-| `检测Revit卡死.cmd` | 工具根目录 | 双击入口：启动 `RevitWatch.exe` |
-| `legacy\` | `legacy\` | 旧版 PowerShell 降级方案（`check_revit_hang.ps1`、`.vbs`、v7 教程），仅在不想装插件时备用 |
+| `Setup.exe` | 工具根目录 | 单文件安装器：内嵌看门狗、三版 DLL 与中英语言包，可选安装位置、创建所有用户桌面快捷方式、注册卸载项；支持 `/uninstall` 卸载三版心跳插件与安装目录 |
+| `LaunchRevitWatch.cmd` | 工具根目录 | 双击入口：启动 `RevitWatch.exe` |
+| `lang\zh.txt` / `lang\en.txt` | `<安装目录>\lang\` | 中英文语言包（UTF-8，`key=value`）；默认中文，可在看门狗窗口底部切换中文 / English，选择自动保存 |
+| `legacy\` | `legacy\` | 旧版 PowerShell 降级方案（`check_revit_hang.ps1`、`launch_check_revit_hang.vbs`、`RevitWatch_v7_Legacy_Guide.md`），仅在不想装插件时备用 |
 
 **数据流**：`Revit 进程 → RevitPulse.dll → 共享内存 MMF → RevitWatch.exe 融合外部证据 → 状态机 → 界面/托盘/日志/抢救`。
 
@@ -70,7 +71,9 @@
 
 ### 启动看门狗
 
-双击桌面的 `RevitWatch` 快捷方式（或 `<安装目录>\RevitWatch.exe`、`检测Revit卡死.cmd`）：出现唯一仪表盘窗口 + 托盘图标（绿色=健康，橙色=忙/保存/变慢，红色=确认卡死）。重复双击只激活已有窗口；点窗口 `X` 隐藏到托盘，托盘右键可"显示窗口 / 退出监测"。看门狗不会随安装自动启动。
+双击桌面的 `RevitWatch` 快捷方式（或 `<安装目录>\RevitWatch.exe`、`LaunchRevitWatch.cmd`）：出现唯一仪表盘窗口 + 托盘图标（绿色=健康，橙色=忙/保存/变慢，红色=确认卡死）。重复双击只激活已有窗口；点窗口 `X` 隐藏到托盘，托盘右键可"显示窗口 / 退出监测"。看门狗不会随安装自动启动。
+
+**语言**：默认中文；窗口底部「语言」下拉框可选「中文 / English」，切换即时生效并写入 `%TEMP%\revit_watch_state.json`，下次启动沿用。语言包位于 `<安装目录>\lang\`，可直接编辑 `zh.txt` / `en.txt` 自定义文案。事件日志的 `evidence` 键名恒为英文。
 
 ### 卸载 / 回滚
 
@@ -85,7 +88,7 @@
 | 路径 | 内容 |
 |---|---|
 | `%TEMP%\revit_watch_events.jsonl` | 状态迁移日志（UTF-8）：`{ts,state,evidence}`；确认卡死时额外写入前 60 个 tick 的趋势上下文（`state=RING`）。超过 2MB 自动截断保留最近 400 行 |
-| `%TEMP%\revit_watch_state.json` | 抢救布防状态与最近备份目录 |
+| `%TEMP%\revit_watch_state.json` | 抢救布防状态、最近备份目录与所选语言（`lang`） |
 | `selftest.log`（`RevitWatch.exe` 所在目录） | `-SelfTest` 自检结果（`RESULT=PASS/FAIL`） |
 
 事件 `evidence` 字段键名（`heartbeat=`、`pump=`、`model=`、`modified=` 等）保持英文，便于脚本解析与历史对照。
@@ -99,7 +102,7 @@
 1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。脚本中 3 处 `/r:` 引用默认指向 `D:\WORK\REVIT\<年>\Revit <年>\`（示例路径），请按实际 Revit 安装路径修改这 3 行。
 2. `RevitPulse\build_watch.cmd`：编译 `RevitWatch.exe` 到工具根目录。`RevitWatch.cs` 含中文，已存为 UTF-8 with BOM，脚本带 `/codepage:65001`。
 3. `RevitPulse\build_all.cmd`：一键完成以上两步并运行 `RevitWatch.exe -SelfTest`，应看到 `RESULT=PASS` 与 `ALL_BUILD_OK`。
-4. `Setup\build_setup.cmd`：把 `RevitWatch.exe` 与三版 `RevitPulse.dll` 作为嵌入资源编译为根目录 `Setup.exe`。修改安装器源码（`Setup\src\Setup.cs`）或重新构建看门狗后需重跑此脚本。
+4. `Setup\build_setup.cmd`：把 `RevitWatch.exe`、三版 `RevitPulse.dll` 与 `lang\zh.txt` / `lang\en.txt` 作为嵌入资源编译为根目录 `Setup.exe`。修改安装器源码（`Setup\src\Setup.cs`）、语言包或重新构建看门狗后需重跑此脚本。
 
 **编译前请先关闭正在运行的 `RevitWatch.exe`**，否则输出文件被占用会报 `CS0016`。
 
@@ -122,16 +125,17 @@
 ├── LICENSE
 ├── .gitignore
 ├── RevitWatch.exe                 # 外部看门狗（单窗口仪表盘 + 托盘）
-├── Setup.exe                      # 单文件安装器（内嵌看门狗与三版 DLL，支持 /uninstall）
+├── Setup.exe                      # 单文件安装器（内嵌看门狗、三版 DLL 与语言包，支持 /uninstall）
 ├── Setup\
 │   ├── build_setup.cmd            # 编译 Setup.exe
 │   └── src\                       # Setup.cs / setup.manifest（UAC 提权清单）
-├── 检测Revit卡死.cmd               # 双击启动看门狗
+├── lang\                          # zh.txt / en.txt 中英语言包（默认中文，可切换）
+├── LaunchRevitWatch.cmd           # 双击启动看门狗
 ├── RevitPulse\
 │   ├── 2018\2019\2020\RevitPulse.dll
 │   ├── build.cmd / build_watch.cmd / build_all.cmd
 │   └── src\                       # RevitPulse.cs / RevitWatch.cs / Evidence.cs
-└── legacy\                        # v7 旧版 PowerShell 降级方案（不装插件时备用）
+└── legacy\                        # v7 旧版降级方案（check_revit_hang.ps1 / launch_check_revit_hang.vbs / RevitWatch_v7_Legacy_Guide.md）
 ```
 
 ## 九、输入输出示例
