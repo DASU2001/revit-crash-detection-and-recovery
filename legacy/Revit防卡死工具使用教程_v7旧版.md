@@ -6,7 +6,7 @@
 
 ## 1. 打开就是一个实时仪表盘（唯一窗口）
 
-双击桌面「**检测Revit卡死**」（或 `D:\PC\检测Revit卡死.cmd`）——**只会打开一个窗口**：Revit 实时监测仪表盘。没有黑控制台（脚本启动即自行隐藏），没有记事本报告，没有任何其它窗口。重复双击不会开出第二个，只会把已有窗口唤到前面。
+双击桌面「**检测Revit卡死**」（或 `<工具目录>\检测Revit卡死.cmd`）——**只会打开一个窗口**：Revit 实时监测仪表盘。没有黑控制台（脚本启动即自行隐藏），没有记事本报告，没有任何其它窗口。重复双击不会开出第二个，只会把已有窗口唤到前面。
 
 窗口从上到下：
 
@@ -24,7 +24,7 @@
 
 点「开启抢救模式（恢复即自动保存）」：
 
-1. **先备份**：把磁盘上的模型原文件 + journal 存入 `D:\PC\revit_rescue_backup\<时间戳>\`（保证可还原）。
+1. **先备份**：把磁盘上的模型原文件 + journal 存入 `<工具目录>\revit_rescue_backup\<时间戳>\`（保证可还原）。
 2. **盯守**：每 2 秒检查一次响应，**全程不关闭进程**。
 3. **恢复瞬间自动保存**：一旦 Revit 恢复响应且没有弹窗挡路 → 自动激活窗口发送 **Ctrl+S** 落盘。
 4. **自动退回监视**：保存完成后，抢救模式**自动关闭**，窗口回到日常实时监视状态，状态行显示"保存完成→已退回日常监视"。
@@ -53,7 +53,7 @@
 
 ```powershell
 # 控制台一次性报告（不开窗口）
-powershell -NoProfile -ExecutionPolicy Bypass -File D:\PC\check_revit_hang.ps1 -NoMenu
+powershell -NoProfile -ExecutionPolicy Bypass -File <工具目录>\check_revit_hang.ps1 -NoMenu
 # JSON 输出（程序调用）
 powershell ... -File check_revit_hang.ps1 -NoMenu -Json
 # 无头抢救

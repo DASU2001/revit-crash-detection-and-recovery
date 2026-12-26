@@ -15,7 +15,7 @@
   退出码(命令行模式): 0健康/未运行 2弹窗阻塞 3忙计算 4疑似死锁 5启动/未知 6间歇/反复
   抢救备份: <脚本目录>\revit_rescue_backup\<时间戳>\
 .EXAMPLE
-  wscript D:\PC\检测Revit卡死.vbs          # 双击桌面快捷方式=无控制台仪表盘
+  wscript <工具目录>\检测Revit卡死.vbs          # 双击桌面快捷方式=无控制台仪表盘
   powershell ... -File check_revit_hang.ps1 -NoMenu
 #>
 param(

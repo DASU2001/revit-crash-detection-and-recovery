@@ -61,8 +61,8 @@
 ### 安装插件（首次或换机时）
 
 1. 关闭 Revit。
-2. 双击 `install.cmd`，应看到 `INSTALL_RESULT: OK`。它把三版 DLL 与 `.addin` 写入 `C:\ProgramData\Autodesk\Revit\Addins\{2018,2019,2020}\`。
-3. 启动对应版本 Revit，插件随启动加载（无界面、无按钮）。
+2. 右键以管理员身份运行 `install.cmd`，应看到 `INSTALL_RESULT: OK`。它把三版 DLL 与 `.addin` 写入 `C:\ProgramData\Autodesk\Revit\Addins\{2018,2019,2020}\`。如需静默执行（跳过结尾暂停），可传 `-q` 参数；`uninstall.cmd` 同理。
+3. 启动对应版本 Revit，插件随启动加载（无界面、无按钮）。首次加载未签名附加模块时，Revit 会弹出「无法验证该附加模块的发布者」安全警告：按需选择「加载一次」（仅本次）或「总是载入」（后续不再提示）；选择「不加载」则心跳不建立，看门狗进入降级模式。
 
 ### 启动看门狗
 
@@ -70,7 +70,7 @@
 
 ### 卸载 / 回滚
 
-- 运行 `uninstall.cmd`（只删除 `RevitPulse.addin` 与 `RevitPulse\` 子目录），重启 Revit 即完全卸载，插件不加载、无残留。
+- 右键以管理员身份运行 `uninstall.cmd`（只删除 `RevitPulse.addin` 与 `RevitPulse\` 子目录），重启 Revit 即完全卸载，插件不加载、无残留。
 - 看门狗是独立 exe，关闭即停；旧版 `legacy\` 脚本随时可用。
 
 ---
@@ -91,7 +91,7 @@
 
 只需系统自带的 .NET Framework 4.x 编译器 `csc.exe`（`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`）。
 
-1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。默认 API 路径为 `D:\WORK\REVIT\<年>\Revit <年>\`，如不同请修改脚本里的 `API18x` 变量；本机实际路径为 `C:\WORK\REVIT\<年>\Revit <年>\`。
+1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。脚本中 3 处 `/r:` 引用默认指向 `%WORKDRIVE%\WORK\REVIT\<年>\Revit <年>\`（示例 `D:\WORK\REVIT\...`），请按本机 Revit 安装路径修改这 3 行。
 2. `RevitPulse\build_watch.cmd`：编译 `RevitWatch.exe` 到工具根目录。`RevitWatch.cs` 含中文，已存为 UTF-8 with BOM，脚本带 `/codepage:65001`。
 3. `RevitPulse\build_all.cmd`：一键完成以上两步并运行 `RevitWatch.exe -SelfTest`，应看到 `RESULT=PASS` 与 `ALL_BUILD_OK`。
 
@@ -124,7 +124,7 @@
 │   └── RevitPulse_2020.addin
 ├── RevitPulse\
 │   ├── 2018\2019\2020\RevitPulse.dll
-│   ├── addins_template\           # 自定义部署用 .addin 模板（需自行改 Assembly 路径）
+│   ├── addins_template\           # 自定义部署用 .addin 模板（Assembly 为占位符，需自行改为实际绝对路径）
 │   ├── build.cmd / build_watch.cmd / build_all.cmd
 │   └── src\                       # RevitPulse.cs / RevitWatch.cs / Evidence.cs
 └── legacy\                        # v7 旧版 PowerShell 降级方案（不装插件时备用）
