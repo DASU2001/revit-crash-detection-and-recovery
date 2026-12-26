@@ -50,7 +50,7 @@
 ## 三、抢救模式（四道闸门）
 
 1. **开启前校验**：必须能从心跳读到活动的 `.rvt` 模型文件；读不到直接拒绝并提示。
-2. **后台备份**：模型原文件 + 最新 journal（共享读方式流式复制）+ 最近 2 个 Autosave 副本；备份到 `<安装目录>\revit_rescue_backup\<时间戳>\`（即 `RevitWatch.exe` 所在目录）。备份失败则不布防。
+2. **后台备份**：模型原文件 + 最新 journal（共享读方式流式复制）+ 最近 2 个 Autosave 副本；备份到 `<安装目录>\revit_rescue_backup\<时间戳>\`（即 `RevitWatch.exe` 所在目录）。自动保留最近 10 份备份，按时间戳清理更早的备份目录；备份失败则不布防。
 3. **必须先观测到卡死**：布防后只有真实出现过 `疑似卡死 / 确认卡死` 才允许进入保存流程；否则状态行一直显示"尚未观测到卡死，不会发送保存键"。
 4. **恢复二次确认 + 发送校验**：恢复后需连续 2 个 tick 稳定健康；发送前紧邻检查前台窗口确属 Revit，否则不发键；发送后校验模型文件时间戳变化或 journal 新增保存记录，未核实则提示人工检查。
 
@@ -101,10 +101,10 @@
 
 只需系统自带的 .NET Framework 4.x 编译器 `csc.exe`（`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`）。
 
-1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。脚本中 3 处 `/r:` 引用默认指向 `D:\WORK\REVIT\<年>\Revit <年>\`（示例路径），请按实际 Revit 安装路径修改这 3 行。
+1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。自动探测 `%ProgramFiles%\Autodesk\Revit\{年}\` 等常见路径；也可设置环境变量 `REVIT_API_ROOT` 指向 Revit API 根目录。至少一版编译成功即输出 `BUILD_OK`，缺失版本以 `[WARN] Skipped years` 列出；三版全失败才 `BUILD_FAILED`。打包 `Setup.exe` 仍需三版 DLL 齐全。
 2. `RevitPulse\build_watch.cmd`：编译 `RevitWatch.exe` 到工具根目录。源码为纯英文 UTF-8；中文文案在 `lang\zh.txt`，脚本带 `/codepage:65001`。
-3. `RevitPulse\build_all.cmd`：一键完成以上两步并运行 `RevitWatch.exe -SelfTest`，应看到 `RESULT=PASS` 与 `ALL_BUILD_OK`。
-4. `Setup\build_setup.cmd`：把 `RevitWatch.exe`、三版 `RevitPulse.dll` 与 `lang\zh.txt` / `lang\en.txt` 作为嵌入资源编译为根目录 `Setup.exe`。修改安装器源码（`Setup\src\Setup.cs`）、语言包或重新构建看门狗后需重跑此脚本。
+3. `Setup\build_setup.cmd`：先运行 `RevitWatch.exe -SelfTest` 校验 `RESULT=PASS`，再把 `RevitWatch.exe`、三版 `RevitPulse.dll` 与 `lang\zh.txt` / `lang\en.txt` 作为嵌入资源编译为根目录 `Setup.exe`。自检未通过则不打包；修改安装器源码（`Setup\src\Setup.cs`）、语言包或重新构建看门狗后需重跑此脚本。
+4. `RevitPulse\build_all.cmd`：一键串联上述三步，应看到 `RESULT=PASS`、`BUILD_OK` 与 `ALL_BUILD_OK`。
 
 **编译前请先关闭正在运行的 `RevitWatch.exe`**，否则输出文件被占用会报 `CS0016`。
 
@@ -124,6 +124,7 @@
 ```text
 .
 ├── README.md
+├── CHANGELOG.md
 ├── LICENSE
 ├── .gitignore
 ├── RevitWatch.exe                 # 外部看门狗（单窗口仪表盘 + 托盘）

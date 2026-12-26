@@ -177,6 +177,7 @@ namespace RevitWatch
         private const int EXIT_BAD = 2;
         private const int BALLOON_COOLDOWN_SEC = 60;
         private const int RESCUE_MAX_MIN = 30;
+        private const int BACKUP_KEEP_MAX = 10;
         private const int RING_MAX = 60;
         private const string WINDOW_TITLE = "RevitWatch";
         private static string StateText(string s)
@@ -380,6 +381,32 @@ namespace RevitWatch
             {
                 string json = "{\"backupDir\":\"" + EscapeJson(_backupDir) + "\",\"backupModel\":\"" + EscapeJson(_backupModel) + "\",\"lang\":\"" + _lang + "\",\"ts\":\"" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\"}";
                 File.WriteAllText(_stateFile, json, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        private static void PruneBackups(string root)
+        {
+            try
+            {
+                if (!Directory.Exists(root)) return;
+                List<string> names = new List<string>();
+                foreach (string d in Directory.GetDirectories(root))
+                {
+                    string n = Path.GetFileName(d);
+                    DateTime dt;
+                    if (n.Length == 15 && DateTime.TryParseExact(n, "yyyyMMdd_HHmmss",
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.None, out dt))
+                        names.Add(n);
+                }
+                names.Sort(StringComparer.Ordinal);
+                int remove = names.Count - BACKUP_KEEP_MAX;
+                for (int i = 0; i < remove; i++)
+                {
+                    try { Directory.Delete(Path.Combine(root, names[i]), true); }
+                    catch { }
+                }
             }
             catch { }
         }
@@ -726,8 +753,10 @@ namespace RevitWatch
                 string modelOk = "";
                 try
                 {
-                    dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "revit_rescue_backup", DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+                    string backupRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "revit_rescue_backup");
+                    dir = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd_HHmmss"));
                     Directory.CreateDirectory(dir);
+                    PruneBackups(backupRoot);
                     string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Autodesk", "Revit");
                     string newest = null; DateTime newestT = DateTime.MinValue;
                     foreach (string f in Directory.GetFiles(root, "journal.*.txt", SearchOption.AllDirectories))
