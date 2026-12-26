@@ -1,6 +1,6 @@
 # RevitWatch v2 · Revit 实时监测与抢救工具
 
-> 方案 C：内部只读心跳插件 + 外部看门狗。目标只有一个——**准确判断 Revit 是否卡死**，并在确认恢复后保住未保存的模型改动。
+> 内部只读心跳插件 + 外部看门狗。目标只有一个——**准确判断 Revit 是否卡死**，并在确认恢复后保住未保存的模型改动。
 >
 > 红线：全程只读监测 · 不结束 Revit 进程 · 不隔离或禁用任何插件 · 不写模型。唯一处置动作是：确认卡死并恢复后，**先备份，再发送 Ctrl+S**。
 
@@ -91,7 +91,7 @@
 
 只需系统自带的 .NET Framework 4.x 编译器 `csc.exe`（`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`）。
 
-1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。脚本中 3 处 `/r:` 引用默认指向 `%WORKDRIVE%\WORK\REVIT\<年>\Revit <年>\`（示例 `D:\WORK\REVIT\...`），请按本机 Revit 安装路径修改这 3 行。
+1. `RevitPulse\build.cmd`：用三版 `RevitAPI.dll` / `RevitAPIUI.dll` 编译三份 `RevitPulse.dll`。脚本中 3 处 `/r:` 引用默认指向 `D:\WORK\REVIT\<年>\Revit <年>\`（示例路径），请按实际 Revit 安装路径修改这 3 行。
 2. `RevitPulse\build_watch.cmd`：编译 `RevitWatch.exe` 到工具根目录。`RevitWatch.cs` 含中文，已存为 UTF-8 with BOM，脚本带 `/codepage:65001`。
 3. `RevitPulse\build_all.cmd`：一键完成以上两步并运行 `RevitWatch.exe -SelfTest`，应看到 `RESULT=PASS` 与 `ALL_BUILD_OK`。
 
@@ -101,9 +101,9 @@
 
 ## 七、已知限制
 
-- 本地 `RevitWatch.exe` 已于 2026-12-26 重编，`-SelfTest` 为 `RESULT=PASS`（自检合成样本补上 `BeatAgeSec` 字段，迟滞序列按 `ENTER_BAD` 动态生成）；三版 `RevitPulse.dll` 仍为 2026-12-23 构建。
-- 2018 / 2019 / 2020 三版均已完成真机加载验证（journal 出现 `API_SUCCESS`，心跳 MMF `Local\RevitPulse_<PID>` 200ms 推进）；首次加载未签名附加模块时需选择加载，且需重启 Revit 后生效。
-- 已基于 2026-12-23 至 12-26 其他电脑运行日志（28 次 `CONFIRMED_HANG`，系统事件 Display 4101 / Application 1002 均为 0）将迟滞调为 4 tick（约 8 秒）、基线上限设为 1000ms；仍无 Windows 1002 挂起事件样本，阈值需继续结合日志标定。
+- 随包提供的 `RevitWatch.exe` 已通过 `-SelfTest`（`RESULT=PASS`；自检合成样本包含 `BeatAgeSec` 字段，迟滞序列按 `ENTER_BAD` 动态生成）。
+- 2018 / 2019 / 2020 三版 `RevitPulse.dll` 均已完成真机加载验证（journal 出现 `API_SUCCESS`，心跳 MMF `Local\RevitPulse_<PID>` 200ms 推进）；首次加载未签名附加模块时需选择加载，且需重启 Revit 后生效。
+- 迟滞 4 tick（约 8 秒）与基线上限 1000ms 依据 2026-12-23 至 12-26 采集的运行日志标定（28 次 `CONFIRMED_HANG`，系统事件 Display 4101 / Application 1002 均为 0）；仍无 Windows 1002 挂起事件样本，阈值需继续结合日志标定。
 - 监测为只读外部观测 + 内部心跳，不会也不应修改模型内容。
 
 ---
