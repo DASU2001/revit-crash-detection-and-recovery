@@ -1,0 +1,4 @@
+.workbuddy/memory/
+*.log
+revit_rescue_backup/
+revit_snapshots/

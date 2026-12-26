@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Application">
+    <Name>RevitPulse 2020 (Read-only heartbeat)</Name>
+    <Assembly>C://ProgramData//Autodesk//Revit//Addins//2020//RevitPulse//RevitPulse.dll</Assembly>
+    <AddInId>{8A6F1C20-4D3B-4E12-9A01-202000000001}</AddInId>
+    <FullClassName>RevitPulse.PulseApp</FullClassName>
+    <VendorId>LOCALPULSE</VendorId>
+    <VendorDescription>Read-only heartbeat publisher for RevitWatch</VendorDescription>
+  </AddIn>
+</RevitAddIns>
