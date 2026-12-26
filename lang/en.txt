@@ -1,4 +1,5 @@
 # RevitWatch en-US language pack (UTF-8, key=value)
+state.NOT_RUNNING=Not Running
 state.HEALTHY=Healthy
 state.DEGRADED=Degraded
 state.STARTING=Starting
@@ -22,6 +23,8 @@ ui.trayPrefix=RevitWatch:
 ui.waitChain=  Wait chain: 
 ui.samplingError=Sampling error: 
 ui.balloon=Confirmed Revit hang: message pump stalled and UI thread idle; rescue will watch for recovery if armed
+ev.noRevitProcess=No Revit process found.
+advice.notRunning=Start Revit.
 advice.starting=Startup grace period (120s), waiting for Revit to finish loading.
 advice.saving=Revit is saving or syncing the central file; do not interrupt.
 advice.idleBeat=UI thread responsive; internal heartbeat paused (idle or window unfocused), not a hang.

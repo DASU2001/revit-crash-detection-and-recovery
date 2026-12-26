@@ -224,7 +224,8 @@ namespace RevitWatch
         private static int _badCount, _okCount, _lastTid, _recoveredTicks;
         private static double _lastUiCpu = -1, _lastPid = -1;
         private static DateTime _stateSince = DateTime.Now, _lastBalloon = DateTime.MinValue, _rescueStartedAt = DateTime.MinValue;
-        private static string _lastState = "", _lastAdvice = "";
+        private static string _lastState = "", _lastAdvice = "", _lastEvidence = "";
+        private static int _lastElapsedSec = 0;
         private static string _eventLog = Path.Combine(Path.GetTempPath(), "revit_watch_events.jsonl");
         private static string _stateFile = Path.Combine(Path.GetTempPath(), "revit_watch_state.json");
         private static List<string> _ring = new List<string>();
@@ -282,7 +283,7 @@ namespace RevitWatch
 
             _form = new Form();
             _form.Text = WINDOW_TITLE;
-            _form.Size = new Size(780, 440);
+            _form.Size = new Size(780, 480);
             _form.StartPosition = FormStartPosition.CenterScreen;
             _form.FormBorderStyle = FormBorderStyle.FixedDialog;
             _form.MaximizeBox = false;
@@ -393,7 +394,8 @@ namespace RevitWatch
                 _menuShow.Text = L("ui.trayShow");
                 _menuExit.Text = L("ui.trayExit");
                 _btnRescue.Text = _rescueOn ? L("ui.stopRescue") : L("ui.armRescue");
-                _lblState.Text = StateText(_lastState) + "   " + DateTime.Now.ToString("HH:mm:ss");
+                _lblState.Text = StateText(_lastState) + "   " + DateTime.Now.ToString("HH:mm:ss") + L("ui.elapsed", _lastElapsedSec);
+                _lblEvidence.Text = _lastEvidence;
                 _lblAdvice.Text = _lastAdvice;
                 _lblStatus.Text = L("ui.statusIntro");
                 _tray.Text = L("ui.trayPrefix") + StateText(_lastState);
@@ -525,7 +527,7 @@ namespace RevitWatch
 
         private static string Evaluate(Sample s, double nowT)
         {
-            if (s.Proc == null) { _badCount = 0; _okCount = 0; _lastTid = 0; _lastUiCpu = -1; return "NOT_RUNNING|No Revit process found.|Start Revit."; }
+            if (s.Proc == null) { _badCount = 0; _okCount = 0; _lastTid = 0; _lastUiCpu = -1; return "NOT_RUNNING|" + L("ev.noRevitProcess") + "|" + L("advice.notRunning"); }
 
             if (s.UiCpuSec >= 0)
             {
@@ -670,10 +672,12 @@ namespace RevitWatch
                 else if (state == "SUSPECT_HANG" || state == "SUSPECT_HANG_FALLBACK" || state == "OBSERVING") { c = Color.Goldenrod; ic = _iconAmber; }
                 else if (state == "CONFIRMED_HANG") { c = Color.Firebrick; ic = _iconRed; }
 
+                _lastElapsedSec = (int)(DateTime.Now - _stateSince).TotalSeconds;
                 _lblState.ForeColor = c;
-                _lblState.Text = StateText(state) + "   " + DateTime.Now.ToString("HH:mm:ss") + L("ui.elapsed", (int)(DateTime.Now - _stateSince).TotalSeconds);
+                _lblState.Text = StateText(state) + "   " + DateTime.Now.ToString("HH:mm:ss") + L("ui.elapsed", _lastElapsedSec);
                 _lblEvidence.Text = evFull;
                 _lblAdvice.Text = advice;
+                _lastEvidence = evFull;
                 _lastAdvice = advice;
                 _tray.Icon = ic;
 

@@ -1,4 +1,5 @@
 # RevitWatch zh-CN language pack (UTF-8, key=value)
+state.NOT_RUNNING=未运行
 state.HEALTHY=健康
 state.DEGRADED=响应变慢
 state.STARTING=启动宽限
@@ -22,6 +23,8 @@ ui.trayPrefix=RevitWatch：
 ui.waitChain=  等待链：
 ui.samplingError=采样异常：
 ui.balloon=确认 Revit 卡死：消息泵停滞且界面线程空闲，已开启抢救时会自动盯守恢复
+ev.noRevitProcess=未找到 Revit 进程。
+advice.notRunning=请启动 Revit。
 advice.starting=启动宽限期（120 秒），正在等待 Revit 完成加载。
 advice.saving=Revit 正在保存或同步中心文件，请勿打断。
 advice.idleBeat=界面线程响应正常；内部心跳暂停（空闲或窗口失焦），不是卡死。
